@@ -178,9 +178,20 @@ abstract final class IpatoolOutput {
       orElse: () => const {},
     );
     if (err.isNotEmpty) {
-      throw AppStoreException(
-        '${err['error'] ?? err['message'] ?? 'Unknown error'}',
-      );
+      final text = '${err['error'] ?? err['message'] ?? 'Unknown error'}';
+      // ipatool before 2.8.0 can't sign in since Apple's November 2026
+      // change: it gets empty (HTTP 204) answers.
+      if (text.contains('no usable authentication response') ||
+          (text.contains('HTTP 204') && text.contains('authentication'))) {
+        throw AppStoreException(
+          'Apple changed how the App Store sign-in works, and this ipatool '
+          'is too old for it. Update ipatool to 2.8 or newer: Settings › '
+          'Device tools › Setup assistant › ipatool › Install (on a Mac '
+          'you can also run "brew upgrade ipatool"), then sign in again.\n\n'
+          '($text)',
+        );
+      }
+      throw AppStoreException(text);
     }
     return objs.lastWhere(
       (o) => o.keys.any((k) => k != 'time' && k != 'message' && k != 'level'),

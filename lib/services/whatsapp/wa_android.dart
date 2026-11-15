@@ -518,17 +518,51 @@ class WaAndroidClient {
     String localDir, {
     void Function(double fraction, String folder)? onProgress,
   }) async {
-    final media = '${whatsAppRootOf(backup)}/Media';
-    final listing = await _shell(serial, "ls -1 '$media' 2>/dev/null");
-    final folders = [
-      for (final l in const LineSplitter().convert(listing))
-        if (l.trim().isNotEmpty &&
-            !l.trim().startsWith('.') &&
-            !l.contains('Statuses') &&
-            !l.contains('Profile Photos') &&
-            !l.contains('Backup Excluded'))
-          l.trim(),
-    ];
+    // Where the Media folder can be: next to the backup's Databases folder,
+    // then the scoped-storage and legacy locations of this WhatsApp.
+    final appFolder = backup.flavor == WaFlavor.business
+        ? 'WhatsApp Business'
+        : 'WhatsApp';
+    final roots = <String>{
+      '${whatsAppRootOf(backup)}/Media',
+      '/storage/emulated/0/Android/media/${backup.flavor.package}/$appFolder/Media',
+      '/sdcard/Android/media/${backup.flavor.package}/$appFolder/Media',
+      '/storage/emulated/0/$appFolder/Media',
+    };
+    String? media;
+    var folders = const <String>[];
+    final problems = <String>[];
+    for (final root in roots) {
+      // stderr is kept: a silent empty listing used to make the transfer
+      // carry on without any media.
+      final r = await _run(['-s', serial, 'shell', "ls -1 '$root'"]);
+      final names = [
+        for (final l in const LineSplitter().convert(r.stdout))
+          if (l.trim().isNotEmpty &&
+              !l.trim().startsWith('.') &&
+              !l.contains('No such file') &&
+              !l.contains('Permission denied') &&
+              !l.contains('Statuses') &&
+              !l.contains('Profile Photos') &&
+              !l.contains('Backup Excluded'))
+            l.trim(),
+      ];
+      if (names.isNotEmpty) {
+        media = root;
+        folders = names;
+        break;
+      }
+      final why = '${r.stderr}\n${r.stdout}'.trim();
+      problems.add('$root: ${why.isEmpty ? 'empty' : why.split('\n').first}');
+    }
+    if (media == null) {
+      throw AdbException(
+        trf(
+          'WhatsApp\'s Media folder could not be read on the phone ({0}). Keep the phone unlocked and try again.',
+          [problems.join('; ')],
+        ),
+      );
+    }
     final sizes = <String, int>{};
     for (final f in folders) {
       final du = await _shell(serial, "du -sk '$media/$f' 2>/dev/null");
@@ -548,6 +582,17 @@ class WaAndroidClient {
         trf('Copying "{0}"', [f]),
       );
       done += sizes[f] ?? 0;
+    }
+    final copied = out
+        .listSync(recursive: true, followLinks: false)
+        .whereType<File>()
+        .length;
+    if (copied == 0 && total > 0) {
+      throw AdbException(
+        tr(
+          'The media copy finished but no files arrived on this computer. Check the free disk space and try again.',
+        ),
+      );
     }
     onProgress?.call(1, '');
     return total;

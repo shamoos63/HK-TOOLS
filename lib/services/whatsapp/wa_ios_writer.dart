@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:sqlite3/sqlite3.dart';
@@ -50,13 +51,17 @@ class WaIosImportResult {
 /// A media file to copy into the iPhone backup.
 class WaIosMediaFile {
   const WaIosMediaFile({
-    required this.localPath,
+    this.localPath,
+    this.bytes,
     required this.relativePath,
     required this.size,
-  });
+  }) : assert(localPath != null || bytes != null);
 
-  /// The file pulled from the Android phone.
-  final String localPath;
+  /// The file pulled from the Android phone…
+  final String? localPath;
+
+  /// …or the content itself (thumbnails).
+  final Uint8List? bytes;
 
   /// Path inside WhatsApp's shared container on the iPhone
   /// (`Message/Media/<jid>/x/y/<id>.<ext>`).
@@ -213,6 +218,7 @@ abstract final class WaIosWriter {
           'ZFROMJID': m.fromMe ? null : jid,
           'ZTOJID': m.fromMe ? jid : null,
           'ZSTANZAID': stanza,
+          'ZLASTSESSION': sessionPk,
           'ZGROUPMEMBER': memberPk,
           'ZSORT': sort++,
           'ZDATAITEMVERSION': 2,
@@ -221,23 +227,41 @@ abstract final class WaIosWriter {
           'ZSPOTLIGHTSTATUS': 0,
         });
         if (local != null) {
+          // Laid out like iPhone WhatsApp's own media (seen in a real
+          // backup): Media/<jid>/<u0>/<u1>/<uuid>.<ext>, a .thumb JPEG
+          // next to photos and videos, the MIME type in ZVCARDSTRING and
+          // the file's SHA-256 (base64) in ZVCARDNAME.
           final f = File(local);
           final ext = _ext(local, m);
-          final id = crypto.sha1
-              .convert(utf8.encode('$jid|$stanza'))
-              .toString()
-              .toUpperCase();
-          final rel =
-              'Media/$jid/${id[0]}/${id[1]}/'
-              '${id.substring(2, 10)}-${id.substring(10, 14)}-'
-              '${id.substring(14, 18)}-${id.substring(18, 22)}-'
-              '${id.substring(22, 34)}$ext';
+          final h = crypto.sha1.convert(utf8.encode('$jid|$stanza')).toString();
+          final uuid =
+              '${h.substring(0, 8)}-${h.substring(8, 12)}-'
+              '4${h.substring(13, 16)}-a${h.substring(17, 20)}-'
+              '${h.substring(20, 32)}';
+          final base = 'Media/$jid/${uuid[0]}/${uuid[1]}/$uuid';
+          final rel = '$base$ext';
           final size = f.lengthSync();
+          final bytesForHash = f.readAsBytesSync();
+          final hash =
+              m.mediaHash ??
+              base64.encode(crypto.sha256.convert(bytesForHash).bytes);
+          // A preview: WhatsApp's own Android thumbnail, else (photos) the
+          // photo itself.
+          final thumb =
+              m.thumbnail ??
+              (m.kind == WaMediaKind.image && (ext == '.jpg' || ext == '.jpeg')
+                  ? bytesForHash
+                  : null);
+          final thumbRel = thumb == null ? null : '$base.thumb';
           final itemPk = s.insert('ZWAMEDIAITEM', 'WAMediaItem', {
             'ZMESSAGE': pk,
             'ZMEDIALOCALPATH': rel,
+            'ZXMPPTHUMBPATH': thumbRel,
             'ZFILESIZE': size,
+            'ZMEDIAORIGIN': 0,
             'ZMOVIEDURATION': m.mediaDurationSec,
+            'ZVCARDSTRING': m.mediaMime ?? _mimeFor(ext, m.kind),
+            'ZVCARDNAME': hash,
             'ZTITLE': m.kind == WaMediaKind.document
                 ? (m.mediaName ?? local.split(Platform.pathSeparator).last)
                 : ((caption == null || caption.isEmpty) ? null : caption),
@@ -250,6 +274,15 @@ abstract final class WaIosWriter {
               size: size,
             ),
           );
+          if (thumb != null) {
+            files.add(
+              WaIosMediaFile(
+                bytes: thumb,
+                relativePath: 'Message/$thumbRel',
+                size: thumb.length,
+              ),
+            );
+          }
         }
         added++;
         lastPk = pk;
@@ -290,6 +323,26 @@ abstract final class WaIosWriter {
     WaMediaKind.voice || WaMediaKind.audio => 3,
     WaMediaKind.document => 8,
     _ => null,
+  };
+
+  static String _mimeFor(String ext, WaMediaKind k) => switch (ext) {
+    '.jpg' || '.jpeg' => 'image/jpeg',
+    '.png' => 'image/png',
+    '.webp' => 'image/webp',
+    '.mp4' => 'video/mp4',
+    '.3gp' => 'video/3gpp',
+    '.opus' => 'audio/ogg; codecs=opus',
+    '.ogg' => 'audio/ogg',
+    '.m4a' => 'audio/mp4',
+    '.aac' => 'audio/aac',
+    '.mp3' => 'audio/mpeg',
+    '.pdf' => 'application/pdf',
+    _ => switch (k) {
+      WaMediaKind.image => 'image/jpeg',
+      WaMediaKind.video || WaMediaKind.gif => 'video/mp4',
+      WaMediaKind.voice || WaMediaKind.audio => 'audio/ogg; codecs=opus',
+      _ => 'application/octet-stream',
+    },
   };
 
   /// Media-gallery bucket (year-month).

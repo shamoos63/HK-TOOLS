@@ -171,4 +171,19 @@ esac
       expect(calls.last, contains('--purchase'));
     });
   }, skip: Platform.isWindows ? 'shell-script fakes' : false);
+
+  test('old ipatool sign-in failure explains the update', () {
+    const out =
+        '{"level":"error","error":"sign-in request failed: authentication request failed after 3 attempts (HTTP 204, 404, 204): apple returned no usable authentication response; try again later","success":false}';
+    expect(
+      () => IpatoolOutput.result(out),
+      throwsA(
+        isA<AppStoreException>().having(
+          (e) => e.message,
+          'message',
+          contains('Update ipatool to 2.8 or newer'),
+        ),
+      ),
+    );
+  });
 }

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:sqlite3/sqlite3.dart';
 
 import '../../core/l10n/l10n.dart';
@@ -51,6 +53,8 @@ class WaMessage {
     this.mediaSize,
     this.keyId,
     this.mediaDurationSec,
+    this.mediaHash,
+    this.thumbnail,
   });
 
   final String chatJid;
@@ -74,6 +78,13 @@ class WaMessage {
 
   /// Length of a video / voice note / audio, in seconds, when known.
   final int? mediaDurationSec;
+
+  /// WhatsApp's hash of the media file (base64 SHA-256), when known.
+  final String? mediaHash;
+
+  /// Small JPEG preview WhatsApp keeps for photos and videos (Android
+  /// `message_thumbnail`), when present.
+  final Uint8List? thumbnail;
 
   bool get isMedia => kind != WaMediaKind.none;
 }
@@ -217,6 +228,24 @@ abstract final class WaParser {
     final keyCol = msgCols.contains('key_id') ? 'key_id' : null;
 
     final media = hasMedia ? _mediaByMessage(db) : const <int, _Media>{};
+    final thumbs = <int, Uint8List>{
+      if (tables.contains('message_thumbnail'))
+        for (final r in db.select(
+          'SELECT message_row_id, thumbnail FROM message_thumbnail '
+          'WHERE thumbnail IS NOT NULL',
+        ))
+          if (r['thumbnail'] case final Uint8List b)
+            r['message_row_id'] as int: b,
+    };
+    final hashThumbs = <String, Uint8List>{
+      if (tables.contains('media_hash_thumbnail'))
+        for (final r in db.select(
+          'SELECT media_hash, thumbnail FROM media_hash_thumbnail '
+          'WHERE thumbnail IS NOT NULL',
+        ))
+          if (r['thumbnail'] case final Uint8List b)
+            r['media_hash'] as String: b,
+    };
 
     final messages = <WaMessage>[];
     final counts = <String, int>{};
@@ -252,6 +281,11 @@ abstract final class WaParser {
           mediaSize: m?.size,
           keyId: keyCol == null ? null : row[keyCol] as String?,
           mediaDurationSec: m?.duration,
+          mediaHash: m?.hash,
+          thumbnail: m == null
+              ? null
+              : (thumbs[row['_id'] as int] ??
+                    (m.hash == null ? null : hashThumbs[m.hash])),
         ),
       );
       counts[jid] = (counts[jid] ?? 0) + 1;
@@ -342,6 +376,7 @@ abstract final class WaParser {
     final sizeCol = pick(['file_size', 'media_size']);
     final nameCol = pick(['media_name', 'file_name', 'original_file_name']);
     final durCol = pick(['media_duration']);
+    final hashCol = pick(['file_hash']);
 
     final out = <int, _Media>{};
     final select = [
@@ -351,6 +386,7 @@ abstract final class WaParser {
       ?sizeCol,
       ?nameCol,
       ?durCol,
+      ?hashCol,
     ].join(', ');
     for (final row in db.select('SELECT $select FROM message_media')) {
       final id = row[keyCol] as int?;
@@ -364,6 +400,7 @@ abstract final class WaParser {
             (nameCol == null ? null : row[nameCol] as String?) ??
             path?.split('/').last,
         duration: durCol == null ? null : (row[durCol] as num?)?.toInt(),
+        hash: hashCol == null ? null : row[hashCol] as String?,
       );
     }
     return out;
@@ -507,11 +544,19 @@ abstract final class WaParser {
 }
 
 class _Media {
-  const _Media({this.path, this.mime, this.size, this.name, this.duration});
+  const _Media({
+    this.path,
+    this.mime,
+    this.size,
+    this.name,
+    this.duration,
+    this.hash,
+  });
 
   final String? path;
   final String? mime;
   final int? size;
   final String? name;
   final int? duration;
+  final String? hash;
 }

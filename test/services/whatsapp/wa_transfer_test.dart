@@ -40,7 +40,9 @@ void _createIosStore(String path) {
       ZCHATSESSION INTEGER, ZCONTACTNAME VARCHAR, ZMEMBERJID VARCHAR);
     CREATE TABLE ZWAMEDIAITEM (Z_PK INTEGER PRIMARY KEY, Z_ENT INTEGER,
       Z_OPT INTEGER, ZMESSAGE INTEGER, ZFILESIZE INTEGER,
-      ZMOVIEDURATION INTEGER, ZMEDIALOCALPATH VARCHAR, ZTITLE VARCHAR);
+      ZMOVIEDURATION INTEGER, ZMEDIALOCALPATH VARCHAR, ZTITLE VARCHAR,
+      ZXMPPTHUMBPATH VARCHAR, ZVCARDSTRING VARCHAR, ZVCARDNAME VARCHAR,
+      ZMEDIAORIGIN INTEGER);
     CREATE TABLE ZWAGROUPINFO (Z_PK INTEGER PRIMARY KEY, Z_ENT INTEGER,
       Z_OPT INTEGER, ZCHATSESSION INTEGER, ZCREATIONDATE TIMESTAMP);
     INSERT INTO ZWACHATSESSION (Z_PK,Z_ENT,Z_OPT,ZSESSIONTYPE,ZCONTACTJID,
@@ -288,9 +290,15 @@ void main() {
         undoDir: undoDir,
         mediaRoot: mediaRoot,
       );
-      expect(r.mediaFiles, hasLength(1));
+      // The photo plus its .thumb preview, as iPhone WhatsApp stores them.
+      expect(r.mediaFiles, hasLength(2));
+      expect(r.mediaFiles.last.relativePath, endsWith('.thumb'));
       expect(r.mediaMissing, 0);
-      final rel = r.mediaFiles.single.relativePath;
+      final rel = r.mediaFiles.first.relativePath;
+      // Media/<jid>/<u0>/<u1>/<uuid>.jpg, the folder letters from the uuid.
+      final parts = rel.split('/');
+      expect(parts[parts.length - 3], parts.last[0]);
+      expect(parts[parts.length - 2], parts.last[1]);
       expect(rel, startsWith('Message/Media/'));
       expect(rel, endsWith('.jpg'));
 

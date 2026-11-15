@@ -1323,4 +1323,6 @@ const arabicStrings = <String, String>{
   '{0} selected': '{0} محدد',
   'Export selected as vCard': 'تصدير المحدد كـ vCard',
   'Delete selected': 'حذف المحدد',
+  'WhatsApp\'s Media folder could not be read on the phone ({0}). Keep the phone unlocked and try again.': 'تعذرت قراءة مجلد الوسائط الخاص بواتساب على الهاتف ({0}). أبقِ الهاتف مفتوحاً وحاول مرة أخرى.',
+  'The media copy finished but no files arrived on this computer. Check the free disk space and try again.': 'انتهى نسخ الوسائط لكن لم تصل أي ملفات إلى هذا الكمبيوتر. تحقق من المساحة الفارغة وحاول مرة أخرى.',
 };

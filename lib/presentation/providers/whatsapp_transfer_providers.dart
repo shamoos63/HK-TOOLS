@@ -64,11 +64,45 @@ class WaTransferController extends Notifier<WaTransferState> {
   }) async {
     if (state.running) return;
     final udid = device.udid!;
-    void fail(String message) => state = WaTransferState(
-      phase: WaTransferPhase.failed,
-      udid: udid,
-      error: message,
+    // Plain-text log of every run, for diagnosing transfers on other PCs:
+    // <app support>/whatsapp/transfer_logs/<date>.log
+    final logFile = File(
+      p.join(
+        ref.read(waWorkDirProvider),
+        'transfer_logs',
+        'android_to_iphone_${DateTime.now().toIso8601String().replaceAll(':', '-')}.log',
+      ),
     );
+    void log(String line) {
+      try {
+        logFile.parent.createSync(recursive: true);
+        logFile.writeAsStringSync(
+          '${DateTime.now().toIso8601String()} $line\n',
+          mode: FileMode.append,
+        );
+      } on Object {
+        // Logging must never break a transfer.
+      }
+    }
+
+    final mediaMessages = archive.messages.where((m) => m.isMedia).length;
+    log('device ${device.displayName} ($udid), business: $business');
+    log(
+      'archive: ${archive.chats.length} chats, ${archive.messages.length} '
+      'messages, $mediaMessages media messages',
+    );
+    log(
+      'media folder: ${mediaRoot ?? 'none (media was not copied from the phone)'}'
+      '${mediaRoot != null && !Directory(p.join(mediaRoot, 'Media')).existsSync() ? ' — MISSING Media subfolder' : ''}',
+    );
+    void fail(String message) {
+      log('FAILED: $message');
+      state = WaTransferState(
+        phase: WaTransferPhase.failed,
+        udid: udid,
+        error: message,
+      );
+    }
 
     // 0. Checks the commercial tools also run before touching anything.
     final service = ref.read(deviceServiceProvider);
@@ -137,6 +171,15 @@ class WaTransferController extends Notifier<WaTransferState> {
       return fail('$e');
     }
 
+    log(
+      'merged: ${result.messagesAdded} messages, ${result.mediaFiles.length} '
+      'media files added to the backup, ${result.mediaMissing} media not '
+      'found in the media folder, ${result.callsAdded} calls',
+    );
+    for (final f in result.mediaFiles.take(5)) {
+      log('  media sample: ${f.relativePath}');
+    }
+
     // 3. Restore only WhatsApp's data to the iPhone (it restarts afterwards).
     //    Nothing else on the phone is replaced or removed.
     state = WaTransferState(
@@ -154,6 +197,12 @@ class WaTransferController extends Notifier<WaTransferState> {
       ),
     );
     final restored = ref.read(backupJobProvider);
+    log('restore tool output (last lines):');
+    for (final l in restored.log.skip(
+      restored.log.length > 40 ? restored.log.length - 40 : 0,
+    )) {
+      log('  $l');
+    }
     // The iPhone often drops the connection as it starts rebooting, so a
     // reported success counts even if the tool then exits with an error.
     final ok =

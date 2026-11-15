@@ -94,16 +94,22 @@ abstract final class Downloads {
   );
 
   /// Official ipatool releases (github.com/majd/ipatool).
+  /// 2.8.0+ is required: Apple changed App Store sign-in in November 2026
+  /// and older versions fail with "HTTP 204 … no usable authentication
+  /// response" (majd/ipatool#642).
   static const ipatoolWindowsX64 = PinnedDownload(
-    'https://github.com/majd/ipatool/releases/download/v2.7.0/'
-        'ipatool-2.7.0-windows-amd64.tar.gz',
-    'b729608716908be287c2e6972f9e8cd05f879810ae5d182fc856c9e57cca0dd5',
+    'https://github.com/majd/ipatool/releases/download/v2.8.1/'
+        'ipatool-2.8.1-windows-amd64.tar.gz',
+    'a8ccd8075bc083f99caa49976997860ba5e0e3e8f76b450360cd805262542e97',
   );
   static const ipatoolWindowsArm64 = PinnedDownload(
-    'https://github.com/majd/ipatool/releases/download/v2.7.0/'
-        'ipatool-2.7.0-windows-arm64.tar.gz',
-    '85ab35a268b47e1729412178063fe11621cae1135f33d3b9ab5233d436bf2562',
+    'https://github.com/majd/ipatool/releases/download/v2.8.1/'
+        'ipatool-2.8.1-windows-arm64.tar.gz',
+    '60cce6a66d7ad5f3bf2e301a8fc8b8dc74a406d5bcc15496398a8f997854fcad',
   );
+
+  /// Oldest ipatool that can still sign in to the App Store.
+  static const ipatoolMinVersion = [2, 8, 0];
 
   /// uv (github.com/astral-sh/uv): installs pymobiledevice3 together with
   /// its own Python, independent of any system Python.
@@ -209,10 +215,17 @@ class DependencyManager {
         );
       case Dependency.ipatool:
         final path = tools.resolve(DeviceTool.ipatool);
+        final version = path == null ? null : await ipatoolVersion(path);
+        final tooOld =
+            version != null && !_atLeast(version, Downloads.ipatoolMinVersion);
         return DependencyStatus(
           dependency: d,
-          installed: path != null,
-          detail: path,
+          installed: path != null && !tooOld,
+          detail: tooOld
+              ? 'ipatool ${version.join('.')} is too old: Apple sign-in needs '
+                    '${Downloads.ipatoolMinVersion.join('.')} or newer. Install '
+                    'updates it.'
+              : path,
           canInstall: Platform.isWindows || _brew != null,
         );
       case Dependency.pymobiledevice3:
@@ -300,6 +313,8 @@ class DependencyManager {
             renameExe: (name) =>
                 name.toLowerCase().startsWith('ipatool') ? 'ipatool.exe' : null,
           );
+        } else if (tools.resolve(DeviceTool.ipatool) != null) {
+          await _brewUpgrade(['ipatool'], progress);
         } else {
           await _brewInstall(['ipatool'], progress);
         }
@@ -542,6 +557,42 @@ class DependencyManager {
         'Homebrew failed: ${_lastLine(r?.stderr ?? 'not started')}',
       );
     }
+  }
+
+  Future<void> _brewUpgrade(
+    List<String> formulas,
+    ProgressCallback progress,
+  ) async {
+    final brew = _brew;
+    if (brew == null) {
+      throw DependencyInstallException('Homebrew is not installed (brew.sh).');
+    }
+    progress('brew upgrade ${formulas.join(' ')}…', null);
+    final r = await _run(brew, [
+      'upgrade',
+      ...formulas,
+    ], timeout: const Duration(minutes: 20));
+    if (r == null || r.exitCode != 0) {
+      throw DependencyInstallException(
+        'Homebrew failed: ${_lastLine(r?.stderr ?? 'not started')}',
+      );
+    }
+  }
+
+  /// `ipatool --version` → `[2, 8, 1]`; `null` when it can't be read.
+  static Future<List<int>?> ipatoolVersion(String exe) async {
+    final r = await _run(exe, ['--version']);
+    final m = RegExp(r'(\d+)\.(\d+)\.(\d+)').firstMatch('${r?.stdout}');
+    return m == null
+        ? null
+        : [for (var i = 1; i <= 3; i++) int.parse(m.group(i)!)];
+  }
+
+  static bool _atLeast(List<int> v, List<int> min) {
+    for (var i = 0; i < 3; i++) {
+      if (v[i] != min[i]) return v[i] > min[i];
+    }
+    return true;
   }
 
   Future<bool> _hasWinget() async =>

@@ -298,7 +298,11 @@ abstract final class WaBackupPatcher {
         final blob = File(p.join(backupDir, id.substring(0, 2), id));
         if (!blob.existsSync()) addedIds.writeln(id);
         blob.parent.createSync(recursive: true);
-        File(f.localPath).copySync(blob.path);
+        if (f.bytes != null) {
+          blob.writeAsBytesSync(f.bytes!);
+        } else {
+          File(f.localPath!).copySync(blob.path);
+        }
         known.add(f.relativePath);
         manifest.execute(
           'INSERT OR REPLACE INTO Files VALUES (?, ?, ?, 1, ?)',
@@ -310,7 +314,9 @@ abstract final class WaBackupPatcher {
               fileTemplate,
               relativePath: f.relativePath,
               size: f.size,
-              modified: File(f.localPath).lastModifiedSync(),
+              modified: f.localPath == null
+                  ? null
+                  : File(f.localPath!).lastModifiedSync(),
             ),
           ],
         );
