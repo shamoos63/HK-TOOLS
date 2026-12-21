@@ -122,6 +122,7 @@ class WaArchive {
     required this.chats,
     required this.messages,
     this.calls = const [],
+    this.phoneToLid = const {},
   });
 
   final List<WaChat> chats;
@@ -129,6 +130,11 @@ class WaArchive {
 
   /// Call history (Android backups only).
   final List<WaCall> calls;
+
+  /// Phone-number JID → LID (`…@lid`) for people WhatsApp now addresses by
+  /// privacy id. Android needs both, plus `jid_map`, or chats lose their
+  /// contact names and show "connected to a new WhatsApp account".
+  final Map<String, String> phoneToLid;
 
   int get chatCount => chats.length;
   int get messageCount => messages.length;

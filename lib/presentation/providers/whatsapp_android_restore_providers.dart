@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/l10n/l10n.dart';
+import '../../core/utils/friendly_error.dart';
 import '../../services/whatsapp/wa_android.dart';
 import '../../services/whatsapp/wa_android_restore.dart';
 import '../../services/whatsapp/wa_android_writer.dart';
@@ -105,7 +106,7 @@ class WaAndroidRestoreController extends Notifier<WaAndroidRestoreState> {
     try {
       version = await client.installedVersion(serial, flavor);
     } catch (e) {
-      return fail('$e');
+      return fail(friendlyError(e));
     }
     if (version == null) {
       return fail(
@@ -141,7 +142,7 @@ class WaAndroidRestoreController extends Notifier<WaAndroidRestoreState> {
         business: flavor == WaFlavor.business,
       );
     } catch (e) {
-      return fail('$e');
+      return fail(friendlyError(e));
     }
 
     // 2. Reinstall WhatsApp clean (same version).
@@ -160,7 +161,7 @@ class WaAndroidRestoreController extends Notifier<WaAndroidRestoreState> {
         installFailed = true;
       }
     } catch (e) {
-      return fail('$e');
+      return fail(friendlyError(e));
     }
 
     // 3. Backup and media into WhatsApp's folder.
@@ -190,7 +191,7 @@ class WaAndroidRestoreController extends Notifier<WaAndroidRestoreState> {
       }
       if (!installFailed) await client.launch(serial, flavor);
     } catch (e) {
-      return fail('$e');
+      return fail(friendlyError(e));
     }
 
     try {

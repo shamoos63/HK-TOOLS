@@ -154,6 +154,162 @@ void main() {
     db.close();
   });
 
+  test('LID mapping keeps contact names and writes jid_map', () {
+    final path = p.join(tmp.path, 'msgstore.db');
+    createTemplateMsgstore(path);
+    final archive = WaArchive(
+      chats: const [
+        WaChat(
+          jid: '15550001111@s.whatsapp.net',
+          name: 'Samira',
+          isGroup: false,
+          messageCount: 1,
+        ),
+      ],
+      messages: const [
+        WaMessage(
+          chatJid: '15550001111@s.whatsapp.net',
+          fromMe: false,
+          timestampMs: 1700000000000,
+          kind: WaMediaKind.none,
+          text: 'hello',
+          keyId: 'LID1',
+        ),
+      ],
+      phoneToLid: const {'15550001111@s.whatsapp.net': '111@lid'},
+    );
+    WaAndroidWriter.importFile(path, archive);
+    final db = sqlite3.open(path, mode: OpenMode.readOnly);
+    final chat = db
+        .select(
+          'SELECT j.raw_string, c.subject FROM chat c JOIN jid j ON j._id=c.jid_row_id',
+        )
+        .single;
+    expect(chat['raw_string'], '111@lid');
+    expect(chat['subject'], 'Samira');
+    final map = db
+        .select(
+          'SELECT lid.raw_string AS lid, pn.raw_string AS pn FROM jid_map m '
+          'JOIN jid lid ON lid._id=m.lid_row_id '
+          'JOIN jid pn ON pn._id=m.jid_row_id',
+        )
+        .single;
+    expect(map['lid'], '111@lid');
+    expect(map['pn'], '15550001111@s.whatsapp.net');
+    final name = db.select('SELECT display_name FROM lid_display_name').single;
+    expect(name['display_name'], 'Samira');
+    db.close();
+  });
+
+  test('hashed iPhone documents restore with their original filename', () {
+    final backup = Directory(p.join(tmp.path, 'UDID'))..createSync();
+    File(p.join(backup.path, 'Info.plist')).writeAsStringSync(
+      '<?xml version="1.0"?><plist version="1.0"><dict></dict></plist>',
+    );
+    File(p.join(backup.path, 'Manifest.plist')).writeAsStringSync(
+      '<?xml version="1.0"?><plist version="1.0"><dict>'
+      '<key>IsEncrypted</key><false/></dict></plist>',
+    );
+    const domain = 'AppDomainGroup-group.net.whatsapp.WhatsApp.shared';
+    const dbId = '7c7fba66680ef796b916b067077cc246adacf01d';
+    const lidId = 'e794f6ffcc3c222535f47684a63d5178da3c4500';
+    const pdfId = 'aa00000000000000000000000000000000000001';
+    final chat = sqlite3.open(
+      (File(p.join(backup.path, '7c', dbId))..parent.createSync()).path,
+    );
+    chat.execute('''
+      CREATE TABLE ZWACHATSESSION(Z_PK INTEGER PRIMARY KEY, ZCONTACTJID TEXT,
+        ZCONTACTIDENTIFIER TEXT, ZPARTNERNAME TEXT, ZSESSIONTYPE INTEGER);
+      CREATE TABLE ZWAMESSAGE(Z_PK INTEGER PRIMARY KEY, ZCHATSESSION INTEGER,
+        ZMEDIAITEM INTEGER, ZISFROMME INTEGER, ZMESSAGETYPE INTEGER,
+        ZMESSAGEDATE REAL, ZTEXT TEXT, ZSTANZAID TEXT, ZFLAGS INTEGER);
+      CREATE TABLE ZWAMEDIAITEM(Z_PK INTEGER PRIMARY KEY, ZMESSAGE INTEGER,
+        ZMEDIALOCALPATH TEXT, ZFILESIZE INTEGER, ZTITLE TEXT);
+      INSERT INTO ZWACHATSESSION VALUES
+        (1,'15550001111@s.whatsapp.net','111@lid','Samira',0);
+      INSERT INTO ZWAMESSAGE VALUES
+        (1,1,1,0,8,721692800,'notes.pdf','DOC1',0);
+      INSERT INTO ZWAMEDIAITEM VALUES
+        (1,1,'Media/15550001111@s.whatsapp.net/a/b/uuid.pdf',4,NULL);
+    ''');
+    chat.close();
+    File(p.join(backup.path, 'aa', pdfId))
+      ..parent.createSync()
+      ..writeAsBytesSync([1, 2, 3, 4]);
+    final lid = sqlite3.open(
+      (File(p.join(backup.path, 'e7', lidId))..parent.createSync()).path,
+    );
+    lid.execute(
+      'CREATE TABLE ZWAZACCOUNT(ZIDENTIFIER TEXT, ZPHONENUMBER TEXT, '
+      'ZDISPLAYNAME TEXT)',
+    );
+    lid.execute(
+      "INSERT INTO ZWAZACCOUNT VALUES('111@lid','15550001111','Samira')",
+    );
+    lid.close();
+    final m = sqlite3.open(p.join(backup.path, 'Manifest.db'));
+    m.execute(
+      'CREATE TABLE Files(fileID TEXT PRIMARY KEY, domain TEXT, '
+      'relativePath TEXT, flags INTEGER, file BLOB)',
+    );
+    m.execute('INSERT INTO Files VALUES(?,?,?,1,NULL)', [
+      dbId,
+      domain,
+      'ChatStorage.sqlite',
+    ]);
+    m.execute('INSERT INTO Files VALUES(?,?,?,1,NULL)', [
+      lidId,
+      domain,
+      'LID.sqlite',
+    ]);
+    m.execute('INSERT INTO Files VALUES(?,?,?,1,NULL)', [
+      pdfId,
+      domain,
+      'Message/Media/15550001111@s.whatsapp.net/a/b/uuid.pdf',
+    ]);
+    m.close();
+
+    final pkg = WaAndroidRestore.prepare(
+      iphoneBackupDir: backup.path,
+      outDir: p.join(tmp.path, 'out'),
+      appVersion: '2.26.41.7',
+      jidSuffix: '11',
+    );
+    expect(pkg.result.mediaMissing, 0);
+    expect(pkg.result.mediaFiles, hasLength(1));
+    expect(pkg.result.mediaFiles.single.relativePath, contains('notes.pdf'));
+    final staged = File(
+      p.joinAll([
+        tmp.path,
+        'out',
+        ...pkg.result.mediaFiles.single.relativePath.split('/'),
+      ]),
+    );
+    expect(staged.readAsBytesSync(), [1, 2, 3, 4]);
+
+    final zero = WaBackupKey.fromKeyFile(
+      Uint8List.fromList(waZeroKeyHex.codeUnits),
+    );
+    final plain = decryptWhatsAppDb(
+      File(pkg.crypt15Path).readAsBytesSync(),
+      zero,
+    );
+    final check = File(p.join(tmp.path, 'doc.db'))..writeAsBytesSync(plain);
+    final db = sqlite3.open(check.path, mode: OpenMode.readOnly);
+    final media = db
+        .select('SELECT mime_type, media_name, file_path FROM message_media')
+        .single;
+    expect(media['mime_type'], 'application/pdf');
+    expect(media['media_name'], 'notes.pdf');
+    final msg = db.select(
+      'SELECT message_type, text_data FROM message WHERE key_id=?',
+      ['DOC1'],
+    ).single;
+    expect(msg['message_type'], 9);
+    expect(msg['text_data'], isNot(contains('Document')));
+    db.close();
+  });
+
   test('empty iPhone chats do not abort the Android import', () {
     final path = p.join(tmp.path, 'msgstore.db');
     _createAndroidStore(path);

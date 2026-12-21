@@ -10,8 +10,10 @@ import '../../../core/utils/byte_format.dart';
 import '../../../core/utils/plist.dart';
 import '../../../domain/entities/ios_device.dart';
 import '../../../services/device/contacts_service.dart';
+import '../../providers/backup_size_providers.dart';
 import '../../providers/device_providers.dart';
 import '../../widgets/hud_widgets.dart';
+import 'backup_job_card.dart';
 import 'device_widgets.dart';
 import '../../../core/l10n/l10n.dart';
 
@@ -87,6 +89,7 @@ class BackupTab extends ConsumerWidget {
     final job = ref.watch(backupJobProvider);
     final running = job.status == JobStatus.running;
     final encrypted = ref.watch(_encryptionProvider(device.id)).value;
+    final findMy = ref.watch(findMyProvider(device.id)).value;
     final backups = ref.watch(_backupsProvider(root));
     final svc = ref.read(deviceServiceProvider);
     final jobs = ref.read(backupJobProvider.notifier);
@@ -123,6 +126,19 @@ class BackupTab extends ConsumerWidget {
                 },
                 child: Text(root, style: HudTheme.telemetry(size: 12)),
               ),
+              if (findMy == true) ...[
+                const SizedBox(height: 10),
+                Text(
+                  tr(
+                    'Find My is on. Turn it off before restoring a backup: Settings → your name → Find My → Find My iPhone.',
+                  ),
+                  style: TextStyle(
+                    color: HudColors.warning,
+                    fontSize: 12.5,
+                    height: 1.4,
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
@@ -177,7 +193,7 @@ class BackupTab extends ConsumerWidget {
         ),
         if (job.status != JobStatus.idle) ...[
           const SizedBox(height: 14),
-          _JobCard(job: job, onCancel: running ? jobs.cancel : null),
+          BackupJobCard(job: job, onCancel: running ? jobs.cancel : null),
         ],
         const SizedBox(height: 14),
         DeviceCard(
@@ -272,7 +288,7 @@ class BackupTab extends ConsumerWidget {
     String root,
     _BackupEntry b,
   ) async {
-    final size = await _folderSize(b.dir);
+    final size = await ref.read(backupSizeProvider(b.dir.path).future);
     if (!context.mounted) return;
     final ok = await confirmDialog(
       context,
@@ -301,18 +317,6 @@ class BackupTab extends ConsumerWidget {
       },
     );
     ref.invalidate(_backupsProvider(root));
-  }
-
-  static Future<int> _folderSize(Directory dir) async {
-    var total = 0;
-    try {
-      await for (final e in dir.list(recursive: true, followLinks: false)) {
-        if (e is File) total += await e.length();
-      }
-    } on FileSystemException {
-      // Partial size is fine for the confirmation text.
-    }
-    return total;
   }
 
   Future<void> _restoreFromFolder(BuildContext context, WidgetRef ref) async {
@@ -356,6 +360,20 @@ class BackupTab extends ConsumerWidget {
       typeToConfirm: 'RESTORE',
     );
     if (!ok || !context.mounted) return;
+    if (await ref.read(deviceServiceProvider).findMyOn(device)) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              'Find My is on. The iPhone refuses restores while it is on: open Settings → your name → Find My → Find My iPhone, turn it off, then try again.',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    if (!context.mounted) return;
     final pw = await promptText(
       context,
       title: tr('Backup password (leave empty if not encrypted)'),
@@ -375,11 +393,12 @@ class BackupTab extends ConsumerWidget {
                 sourceUdid: sourceUdid,
                 password: pw.isEmpty ? null : pw,
               ),
+          restore: true,
         );
   }
 }
 
-class _BackupRow extends StatelessWidget {
+class _BackupRow extends ConsumerWidget {
   const _BackupRow({
     required this.entry,
     required this.isThisDevice,
@@ -395,8 +414,9 @@ class _BackupRow extends StatelessWidget {
   final VoidCallback? onDelete;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final d = entry.date;
+    final size = ref.watch(backupSizeProvider(entry.dir.path)).value;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -422,7 +442,8 @@ class _BackupRow extends StatelessWidget {
                     if (d != null)
                       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')} '
                           '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}',
-                    if (entry.encrypted) 'encrypted',
+                    if (size != null) formatBytes(size, decimals: 1),
+                    if (entry.encrypted) tr('encrypted'),
                   ].join(' · '),
                   style: HudTheme.telemetry(
                     size: 11.5,
@@ -452,72 +473,6 @@ class _BackupRow extends StatelessWidget {
             tooltip: tr('Delete this backup'),
             color: HudColors.danger,
             onPressed: onDelete,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _JobCard extends StatelessWidget {
-  const _JobCard({required this.job, this.onCancel});
-
-  final JobState job;
-  final VoidCallback? onCancel;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = switch (job.status) {
-      JobStatus.succeeded => HudColors.success,
-      JobStatus.failed => HudColors.danger,
-      _ => HudColors.cyan,
-    };
-    return DeviceCard(
-      title: job.title,
-      icon: switch (job.status) {
-        JobStatus.succeeded => Icons.check_circle_rounded,
-        JobStatus.failed => Icons.error_rounded,
-        _ => Icons.sync_rounded,
-      },
-      trailing: onCancel == null
-          ? HudPill(
-              job.status == JobStatus.succeeded ? 'Completed' : tr('Failed'),
-              color: color,
-            )
-          : NeonButton(
-              label: tr('Cancel'),
-              variant: NeonVariant.danger,
-              compact: true,
-              onPressed: onCancel,
-            ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (job.status == JobStatus.running)
-            GlowProgressBar(value: job.progress ?? 0, height: 5)
-          else
-            GlowProgressBar(value: 1, height: 5, colors: [color, color]),
-          const SizedBox(height: 10),
-          Container(
-            height: 160,
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: HudColors.overlay.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: ListView(
-              reverse: true,
-              children: [
-                for (final l in job.log.reversed.take(200))
-                  Text(
-                    l,
-                    style: HudTheme.telemetry(
-                      size: 11,
-                      color: HudColors.textPrimary,
-                    ),
-                  ),
-              ],
-            ),
           ),
         ],
       ),

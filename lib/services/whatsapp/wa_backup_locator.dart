@@ -99,9 +99,51 @@ abstract final class WaBackupLocator {
     try {
       final copy = p.join(tmp.path, 'ChatStorage.sqlite');
       File(match.dbFilePath).copySync(copy);
-      return WaIosReader.readFile(copy);
+      final lid = _copyNamed(backupDir, match.domain, 'LID.sqlite', tmp.path);
+      final contacts = _copyNamed(
+        backupDir,
+        match.domain,
+        'ContactsV2.sqlite',
+        tmp.path,
+      );
+      return WaIosReader.readFile(
+        copy,
+        lidDbPath: lid,
+        contactsDbPath: contacts,
+      );
     } finally {
       tmp.deleteSync(recursive: true);
+    }
+  }
+
+  /// Copies a WhatsApp sidecar database out of the backup, or `null` when
+  /// that file was not included.
+  static String? _copyNamed(
+    String backupDir,
+    String domain,
+    String relativePath,
+    String tmpDir,
+  ) {
+    final manifest = File(p.join(backupDir, 'Manifest.db'));
+    if (!manifest.existsSync()) return null;
+    final db = sqlite3.open(manifest.path, mode: OpenMode.readOnly);
+    try {
+      final row = db.select(
+        'SELECT fileID FROM Files WHERE domain = ? AND relativePath = ? '
+        'LIMIT 1',
+        [domain, relativePath],
+      ).firstOrNull;
+      final fileId = row?['fileID'] as String?;
+      if (fileId == null || fileId.length < 2) return null;
+      final src = File(p.join(backupDir, fileId.substring(0, 2), fileId));
+      if (!src.existsSync()) return null;
+      final dest = p.join(tmpDir, relativePath);
+      src.copySync(dest);
+      return dest;
+    } on SqliteException {
+      return null;
+    } finally {
+      db.close();
     }
   }
 

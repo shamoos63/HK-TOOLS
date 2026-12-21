@@ -119,5 +119,8 @@ void main() {
     expect(isNewerVersion('43.3.3', '43.3.3'), isFalse);
     expect(isNewerVersion('43.10', '43.9'), isTrue);
     expect(isNewerVersion(null, '1.0'), isFalse);
+    expect(iosCompatible('18.0', '15.0'), isTrue);
+    expect(iosCompatible('14.8', '15.0'), isFalse);
+    expect(iosCompatible(null, '15.0'), isTrue);
   });
 }

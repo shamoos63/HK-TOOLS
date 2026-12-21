@@ -4,7 +4,9 @@ import 'dart:isolate';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/utils/friendly_error.dart';
 import '../../domain/entities/ios_device.dart';
+import '../../services/device/backup_insight.dart';
 import '../../services/whatsapp/wa_backup_patcher.dart';
 import '../../services/whatsapp/wa_ios_writer.dart';
 import '../../services/whatsapp/wa_parser.dart';
@@ -113,7 +115,7 @@ class WaTransferController extends Notifier<WaTransferState> {
         ),
       );
     }
-    if (await _findMyOn(device)) {
+    if (await service.findMyOn(device)) {
       return fail(
         tr(
           'Find My is on. The iPhone refuses restores while it is on: open Settings → your name → Find My → Find My iPhone, turn it off, then try again.',
@@ -150,7 +152,7 @@ class WaTransferController extends Notifier<WaTransferState> {
         business: business,
       );
     } catch (e) {
-      return fail('$e');
+      return fail(friendlyError(e));
     }
 
     // 2. Build a WhatsApp-only backup from it and merge the chats into that.
@@ -168,7 +170,7 @@ class WaTransferController extends Notifier<WaTransferState> {
         mediaRoot,
       );
     } catch (e) {
-      return fail('$e');
+      return fail(friendlyError(e));
     }
 
     log(
@@ -195,6 +197,7 @@ class WaTransferController extends Notifier<WaTransferState> {
         sourceUdid: udid,
         settings: false,
       ),
+      restore: true,
     );
     final restored = ref.read(backupJobProvider);
     log('restore tool output (last lines):');
@@ -209,12 +212,8 @@ class WaTransferController extends Notifier<WaTransferState> {
         restored.status == JobStatus.succeeded ||
         restored.log.any((l) => l.contains('Restore Successful'));
     if (!ok) {
-      return fail(
-        trf(
-          'Restoring to the iPhone failed: {0}. Keep the iPhone unlocked and connected, check that Find My is off, and try again. Nothing on the iPhone was changed.',
-          [restored.log.isEmpty ? tr('unknown error') : restored.log.last],
-        ),
-      );
+      final explained = BackupInsight.explain(restored.log, restore: true);
+      return fail('${explained.title}. ${explained.message}');
     }
     try {
       Directory(restoreRoot).deleteSync(recursive: true);
@@ -226,18 +225,6 @@ class WaTransferController extends Notifier<WaTransferState> {
       udid: udid,
       result: result,
     );
-  }
-
-  /// Find My blocks restores. `false` when it can't be read.
-  Future<bool> _findMyOn(ConnectedDevice d) async {
-    try {
-      final v = (await ref
-          .read(deviceServiceProvider)
-          .domain(d, 'com.apple.fmip'))['IsAssociated'];
-      return v == true || v == 1;
-    } on Object {
-      return false;
-    }
   }
 
   /// `true` only when the app list was read and [bundleId] is not in it.

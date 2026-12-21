@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/hud_theme.dart';
+import '../../../services/device/backup_insight.dart';
 import '../../../domain/entities/ios_device.dart';
 import '../../../services/whatsapp/wa_android.dart';
 import '../../providers/device_providers.dart';
@@ -9,6 +10,7 @@ import '../../providers/whatsapp_android_providers.dart';
 import '../../providers/whatsapp_providers.dart';
 import '../../providers/whatsapp_transfer_providers.dart';
 import '../../widgets/hud_widgets.dart';
+import '../devices/backup_job_card.dart';
 import '../devices/device_widgets.dart';
 import '../../../core/l10n/l10n.dart';
 
@@ -139,57 +141,9 @@ class _Progress extends StatelessWidget {
       case WaTransferPhase.idle:
         return const SizedBox.shrink();
       case WaTransferPhase.backingUp:
-      case WaTransferPhase.restoring:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: _Text(
-                    state.phase == WaTransferPhase.backingUp
-                        ? tr('1/3 Backing up the iPhone…')
-                        : trf('3/3 Restoring to the iPhone ({0} messages)…', [
-                            r?.messagesAdded ?? 0,
-                          ]),
-                  ),
-                ),
-                Text(
-                  job.progress == null
-                      ? tr('Starting…')
-                      : '${(job.progress! * 100).floor()}%',
-                  style: HudTheme.telemetry(
-                    size: 14,
-                    color: HudColors.textPrimary,
-                  ).copyWith(fontWeight: FontWeight.w700),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            GlowProgressBar(value: job.progress ?? 0, height: 6),
-            if (job.log.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                job.log.last,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: HudTheme.telemetry(size: 10.5),
-              ),
-            ],
-          ],
-        );
       case WaTransferPhase.writing:
-        return Row(
-          children: [
-            SizedBox(
-              width: 14,
-              height: 14,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            SizedBox(width: 8),
-            _Text(tr('2/3 Adding the chats to the iPhone backup…')),
-          ],
-        );
+      case WaTransferPhase.restoring:
+        return _Steps(state: state, job: job);
       case WaTransferPhase.done:
         return Text(
           trf(
@@ -210,11 +164,91 @@ class _Progress extends StatelessWidget {
           style: TextStyle(color: HudColors.success, fontSize: 12, height: 1.4),
         );
       case WaTransferPhase.failed:
-        return Text(
-          state.error ?? tr('The transfer failed.'),
-          style: TextStyle(color: HudColors.danger, fontSize: 12.5),
+        return ReadableFailure(
+          log: job.restore && job.status == JobStatus.failed
+              ? job.log
+              : const [],
+          fallback: state.error ?? tr('The transfer failed.'),
         );
     }
+  }
+}
+
+class _Steps extends StatelessWidget {
+  const _Steps({required this.state, required this.job});
+
+  final WaTransferState state;
+  final JobState job;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = state.result;
+    final phase = BackupInsight.phase(
+      job.log,
+      restore: state.phase == WaTransferPhase.restoring,
+    );
+    final steps = [
+      tr('Back up the iPhone'),
+      tr('Add the chats to the iPhone backup'),
+      trf('Restore to the iPhone ({0} messages)', [r?.messagesAdded ?? 0]),
+    ];
+    final current = switch (state.phase) {
+      WaTransferPhase.backingUp => 0,
+      WaTransferPhase.writing => 1,
+      _ => 2,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < steps.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              children: [
+                Icon(
+                  i < current
+                      ? Icons.check_circle_rounded
+                      : i == current
+                      ? Icons.sync_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                  size: 16,
+                  color: i <= current ? HudColors.cyan : HudColors.textMuted,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    steps[i],
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: i == current
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        Text(
+          current == 1
+              ? tr(
+                  'Writing the Android chats into the backup on this computer.',
+                )
+              : phase.description,
+          style: TextStyle(fontSize: 12, color: HudColors.textMuted),
+        ),
+        const SizedBox(height: 6),
+        if (current == 1)
+          const LinearProgressIndicator(minHeight: 4)
+        else
+          GlowProgressBar(value: job.progress ?? 0, height: 6),
+        const SizedBox(height: 6),
+        Text(
+          tr('Keep the iPhone unlocked and connected until this finishes.'),
+          style: TextStyle(color: HudColors.warning, fontSize: 12),
+        ),
+      ],
+    );
   }
 }
 

@@ -700,9 +700,29 @@ class _RestorePanel extends ConsumerWidget {
             ),
         if (restore.phase == WaAndroidRestorePhase.failed) ...[
           const SizedBox(height: 12),
+          Text(
+            tr('The move to Android failed'),
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: HudColors.danger,
+            ),
+          ),
+          const SizedBox(height: 4),
           SelectableText(
             restore.error ?? tr('The restore failed.'),
-            style: TextStyle(fontSize: 13, color: HudColors.danger),
+            style: TextStyle(
+              fontSize: 13,
+              color: HudColors.danger,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            tr(
+              'Keep the phone unlocked and connected, check USB debugging, and try again.',
+            ),
+            style: TextStyle(fontSize: 12.5, color: HudColors.textMuted),
           ),
         ],
       ],

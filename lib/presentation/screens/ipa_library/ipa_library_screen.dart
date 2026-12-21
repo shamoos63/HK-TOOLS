@@ -444,6 +444,26 @@ class _AppRow extends ConsumerWidget {
                         color: HudColors.textMuted,
                         mono: false,
                       ),
+                    if (latest.minimumOs != null)
+                      HudPill(
+                        trf('iOS {0}+', [latest.minimumOs]),
+                        color: HudColors.textPrimary,
+                      ),
+                    if (target != null && latest.minimumOs != null)
+                      iosCompatible(
+                            target?.info?.productVersion,
+                            latest.minimumOs,
+                          )
+                          ? HudPill(
+                              tr('Fits this device'),
+                              color: HudColors.success,
+                              mono: false,
+                            )
+                          : HudPill(
+                              trf('Needs iOS {0}', [latest.minimumOs]),
+                              color: HudColors.warning,
+                              mono: false,
+                            ),
                     if (target != null)
                       onDevice == null
                           ? HudPill(
@@ -533,7 +553,13 @@ class _AppRow extends ConsumerWidget {
             label: deviceOutdated ? tr('Update on device') : tr('Install'),
             icon: Icons.install_mobile_rounded,
             compact: true,
-            onPressed: target == null || running
+            onPressed:
+                target == null ||
+                    running ||
+                    !iosCompatible(
+                      target?.info?.productVersion,
+                      latest.minimumOs,
+                    )
                 ? null
                 : () => actions.install(latest, target!),
           ),

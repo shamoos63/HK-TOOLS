@@ -26,6 +26,7 @@ class _Library extends IpaLibraryController {
       bundleId: 'com.xvpn',
       name: 'X-VPN',
       version: '43.3.3',
+      minimumOs: '15.0',
       itemId: 1250312807,
     ),
     IpaInfo(
@@ -107,6 +108,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('X-VPN'), findsOneWidget);
     expect(find.text('v43.3.3 +1 older'), findsOneWidget);
+    expect(find.text('iOS 15.0+'), findsOneWidget);
     expect(find.text('Update 43.4.0'), findsOneWidget);
     expect(find.text('Latest'), findsOneWidget);
     expect(find.text('Update all (1)'), findsOneWidget);

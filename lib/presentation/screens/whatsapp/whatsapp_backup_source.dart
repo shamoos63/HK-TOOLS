@@ -5,14 +5,18 @@ import 'package:path/path.dart' as p;
 
 import '../../../core/l10n/l10n.dart';
 import '../../../core/theme/hud_theme.dart';
+import '../../../core/utils/byte_format.dart';
 import '../../../domain/entities/ios_device.dart';
+import '../../../services/device/backup_insight.dart';
 import '../../../services/device/contacts_service.dart';
+import '../../providers/backup_size_providers.dart';
 import '../../providers/device_providers.dart';
 
 import '../../providers/whatsapp_backup_providers.dart';
 import '../../providers/whatsapp_ios_backup.dart';
 import '../../providers/whatsapp_providers.dart';
 import '../../widgets/hud_widgets.dart';
+import '../devices/backup_job_card.dart';
 import '../devices/device_widgets.dart';
 import 'whatsapp_android_restore_steps.dart';
 
@@ -85,125 +89,166 @@ class WaBackupSource extends ConsumerWidget {
       ref.read(waBackupDirProvider.notifier).set(found.first.directory);
     }
 
-    return GlassPanel(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GlassPanel(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(
-                Icons.phone_iphone_rounded,
-                size: 20,
-                color: device == null ? HudColors.textMuted : HudColors.cyan,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  device == null
-                      ? tr(
-                          'No iPhone connected. You can still open an existing backup.',
-                        )
-                      : device.displayName,
-                  style: TextStyle(
-                    fontSize: device == null ? 13 : 15,
-                    fontWeight: device == null
-                        ? FontWeight.w500
-                        : FontWeight.w700,
+              Row(
+                children: [
+                  Icon(
+                    Icons.phone_iphone_rounded,
+                    size: 20,
                     color: device == null
                         ? HudColors.textMuted
-                        : HudColors.textPrimary,
+                        : HudColors.cyan,
                   ),
-                ),
-              ),
-              if (device != null)
-                NeonButton(
-                  label: backingUp ? tr('Backing up…') : tr('Back up WhatsApp'),
-                  icon: Icons.backup_rounded,
-                  variant: NeonVariant.ghost,
-                  compact: true,
-                  onPressed: backingUp ? null : () => backup(false),
-                ),
-              if (device != null && !backingUp) ...[
-                const SizedBox(width: 8),
-                NeonButton(
-                  label: tr('Back up WhatsApp Business'),
-                  icon: Icons.business_center_rounded,
-                  variant: NeonVariant.ghost,
-                  compact: true,
-                  onPressed: () => backup(true),
-                ),
-              ],
-              const SizedBox(width: 8),
-              NeonButton(
-                label: tr('Choose backup folder…'),
-                icon: Icons.folder_open_rounded,
-                variant: NeonVariant.ghost,
-                compact: true,
-                onPressed: chooseFolder,
-              ),
-              HudIconButton(
-                icon: Icons.refresh_rounded,
-                tooltip: tr('Look for backups again'),
-                onPressed: () => ref.invalidate(waAllBackupsProvider),
-              ),
-            ],
-          ),
-          if (backingUp) ...[
-            const SizedBox(height: 8),
-            GlowProgressBar(value: job.progress ?? 0, height: 4),
-          ],
-          const SizedBox(height: 12),
-          Text(
-            tr(
-              'Backups with WhatsApp on this computer (HK Tools, Finder / iTunes, 3uTools):',
-            ),
-            style: TextStyle(fontSize: 12.5, color: HudColors.textMuted),
-          ),
-          const SizedBox(height: 8),
-          backups.when(
-            loading: () => const LinearProgressIndicator(minHeight: 2),
-            error: (e, _) => DeviceError(e),
-            data: (list) => list.isEmpty
-                ? Text(
-                    tr(
-                      'No backup with WhatsApp found. Press "Back up WhatsApp" (only WhatsApp is saved, but the iPhone still sends everything, so it can take a while), or "Choose backup folder…" for an iTunes or 3uTools backup saved somewhere else. Backups must not be encrypted.',
-                    ),
-                    style: TextStyle(color: HudColors.textMuted, fontSize: 13),
-                  )
-                : ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 180),
-                    child: SingleChildScrollView(
-                      child: Column(
-                        children: [
-                          for (final s in list)
-                            _BackupRow(
-                              source: s,
-                              selected: s.directory == selected,
-                              onTap: s.encrypted
-                                  ? null
-                                  : () => ref
-                                        .read(waBackupDirProvider.notifier)
-                                        .set(s.directory),
-                            ),
-                        ],
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      device == null
+                          ? tr(
+                              'No iPhone connected. You can still open an existing backup.',
+                            )
+                          : device.displayName,
+                      style: TextStyle(
+                        fontSize: device == null ? 13 : 15,
+                        fontWeight: device == null
+                            ? FontWeight.w500
+                            : FontWeight.w700,
+                        color: device == null
+                            ? HudColors.textMuted
+                            : HudColors.textPrimary,
                       ),
                     ),
                   ),
+                  if (device != null)
+                    NeonButton(
+                      label: backingUp
+                          ? tr('Backing up…')
+                          : tr('Back up WhatsApp'),
+                      icon: Icons.backup_rounded,
+                      variant: NeonVariant.ghost,
+                      compact: true,
+                      onPressed: backingUp ? null : () => backup(false),
+                    ),
+                  if (device != null && !backingUp) ...[
+                    const SizedBox(width: 8),
+                    NeonButton(
+                      label: tr('Back up WhatsApp Business'),
+                      icon: Icons.business_center_rounded,
+                      variant: NeonVariant.ghost,
+                      compact: true,
+                      onPressed: () => backup(true),
+                    ),
+                  ],
+                  const SizedBox(width: 8),
+                  NeonButton(
+                    label: tr('Choose backup folder…'),
+                    icon: Icons.folder_open_rounded,
+                    variant: NeonVariant.ghost,
+                    compact: true,
+                    onPressed: chooseFolder,
+                  ),
+                  HudIconButton(
+                    icon: Icons.refresh_rounded,
+                    tooltip: tr('Look for backups again'),
+                    onPressed: () => ref.invalidate(waAllBackupsProvider),
+                  ),
+                ],
+              ),
+              if (job.status != JobStatus.idle && !job.restore) ...[
+                const SizedBox(height: 12),
+                BackupJobCard(job: job),
+              ],
+              const SizedBox(height: 12),
+              Text(
+                tr(
+                  'Backups with WhatsApp on this computer (HK Tools, Finder / iTunes, 3uTools):',
+                ),
+                style: TextStyle(fontSize: 12.5, color: HudColors.textMuted),
+              ),
+              const SizedBox(height: 8),
+              backups.when(
+                loading: () => const LinearProgressIndicator(minHeight: 2),
+                error: (e, _) => DeviceError(e),
+                data: (list) => list.isEmpty
+                    ? Text(
+                        tr(
+                          'No backup with WhatsApp found. Press "Back up WhatsApp" (only WhatsApp is saved, but the iPhone still sends everything, so it can take a while), or "Choose backup folder…" for an iTunes or 3uTools backup saved somewhere else. Backups must not be encrypted.',
+                        ),
+                        style: TextStyle(
+                          color: HudColors.textMuted,
+                          fontSize: 13,
+                        ),
+                      )
+                    : ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 180),
+                        child: SingleChildScrollView(
+                          child: Column(
+                            children: [
+                              for (final s in list)
+                                _BackupRow(
+                                  source: s,
+                                  selected: s.directory == selected,
+                                  onTap: s.encrypted
+                                      ? null
+                                      : () => ref
+                                            .read(waBackupDirProvider.notifier)
+                                            .set(s.directory),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+              ),
+              if (selected != null) ...[
+                const SizedBox(height: 14),
+                _RestoreCard(backupDir: selected, iphones: iphones),
+              ],
+            ],
           ),
-          if (selected != null) ...[
-            const SizedBox(height: 14),
-            _RestoreCard(backupDir: selected, iphones: iphones),
-            const SizedBox(height: 12),
-            WaAndroidRestoreSteps(backupDir: selected),
-          ],
+        ),
+        if (selected != null) ...[
+          const SizedBox(height: 14),
+          GlassPanel(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  tr('Move to Android'),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  tr(
+                    'This is a separate step from restoring to an iPhone. The chats from the backup above are converted and put on an Android phone.',
+                  ),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.4,
+                    color: HudColors.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                WaAndroidRestoreSteps(backupDir: selected),
+              ],
+            ),
+          ),
         ],
-      ),
+      ],
     );
   }
 }
 
-class _BackupRow extends StatelessWidget {
+class _BackupRow extends ConsumerWidget {
   const _BackupRow({
     required this.source,
     required this.selected,
@@ -215,9 +260,10 @@ class _BackupRow extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final s = source;
     final origin = tr(s.origin);
+    final size = ref.watch(backupSizeProvider(s.directory)).value;
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: InkWell(
@@ -262,6 +308,7 @@ class _BackupRow extends StatelessWidget {
                       [
                         if (s.date != null) _fmt(s.date!),
                         ?s.productType,
+                        if (size != null) formatBytes(size, decimals: 1),
                       ].join('  ·  '),
                       style: TextStyle(
                         fontSize: 12,
@@ -393,6 +440,20 @@ class _RestoreCardState extends ConsumerState<_RestoreCard> {
               color: HudColors.textMuted,
             ),
           ),
+          if (device != null &&
+              ref.watch(findMyProvider(device.id)).value == true) ...[
+            const SizedBox(height: 8),
+            Text(
+              tr(
+                'Find My is on. Turn it off before restoring: Settings → your name → Find My → Find My iPhone.',
+              ),
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.4,
+                color: HudColors.warning,
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           if (iphones.isEmpty)
             Text(
@@ -423,32 +484,7 @@ class _RestoreCardState extends ConsumerState<_RestoreCard> {
             ),
           if (restore.running) ...[
             const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    restore.phase == WaRestorePhase.preparing
-                        ? trf('1/2 Taking {0} out of the backup…', [app])
-                        : tr('2/2 Restoring to the iPhone…'),
-                    style: const TextStyle(fontSize: 12.5),
-                  ),
-                ),
-                if (restore.phase == WaRestorePhase.restoring)
-                  Text(
-                    job.progress == null
-                        ? tr('Starting…')
-                        : '${(job.progress! * 100).floor()}%',
-                    style: HudTheme.telemetry(
-                      size: 14,
-                      color: HudColors.textPrimary,
-                    ).copyWith(fontWeight: FontWeight.w700),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            restore.phase == WaRestorePhase.restoring
-                ? GlowProgressBar(value: job.progress ?? 0, height: 6)
-                : const LinearProgressIndicator(minHeight: 4),
+            _RestoreProgress(app: app, restore: restore, job: job),
           ],
           if (restore.phase == WaRestorePhase.done) ...[
             const SizedBox(height: 10),
@@ -462,13 +498,79 @@ class _RestoreCardState extends ConsumerState<_RestoreCard> {
           ],
           if (restore.phase == WaRestorePhase.failed) ...[
             const SizedBox(height: 10),
-            SelectableText(
-              restore.error ?? tr('The restore failed.'),
-              style: TextStyle(fontSize: 12.5, color: HudColors.danger),
+            ReadableFailure(
+              log: job.restore && job.status == JobStatus.failed
+                  ? job.log
+                  : const [],
+              fallback: restore.error ?? tr('The restore failed.'),
             ),
           ],
         ],
       ),
+    );
+  }
+}
+
+class _RestoreProgress extends StatelessWidget {
+  const _RestoreProgress({
+    required this.app,
+    required this.restore,
+    required this.job,
+  });
+
+  final String app;
+  final WaRestoreState restore;
+  final JobState job;
+
+  @override
+  Widget build(BuildContext context) {
+    final preparing = restore.phase == WaRestorePhase.preparing;
+    final phase = BackupInsight.phase(job.log, restore: true);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                preparing
+                    ? trf('1/2 Taking {0} out of the backup…', [app])
+                    : trf('2/2 {0}', [phase.title]),
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (!preparing)
+              Text(
+                job.progress == null
+                    ? tr('Starting…')
+                    : '${(job.progress! * 100).floor()}%',
+                style: HudTheme.telemetry(
+                  size: 14,
+                  color: HudColors.textPrimary,
+                ).copyWith(fontWeight: FontWeight.w700),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          preparing
+              ? tr('Building a WhatsApp-only copy of this backup.')
+              : phase.description,
+          style: TextStyle(fontSize: 12.5, color: HudColors.textMuted),
+        ),
+        const SizedBox(height: 6),
+        preparing
+            ? const LinearProgressIndicator(minHeight: 4)
+            : GlowProgressBar(value: job.progress ?? 0, height: 6),
+        const SizedBox(height: 6),
+        Text(
+          tr('Keep the iPhone unlocked and connected until this finishes.'),
+          style: TextStyle(color: HudColors.warning, fontSize: 12.5),
+        ),
+      ],
     );
   }
 }

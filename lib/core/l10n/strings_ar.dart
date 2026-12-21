@@ -1325,4 +1325,99 @@ const arabicStrings = <String, String>{
   'Delete selected': 'حذف المحدد',
   'WhatsApp\'s Media folder could not be read on the phone ({0}). Keep the phone unlocked and try again.': 'تعذرت قراءة مجلد الوسائط الخاص بواتساب على الهاتف ({0}). أبقِ الهاتف مفتوحاً وحاول مرة أخرى.',
   'The media copy finished but no files arrived on this computer. Check the free disk space and try again.': 'انتهى نسخ الوسائط لكن لم تصل أي ملفات إلى هذا الكمبيوتر. تحقق من المساحة الفارغة وحاول مرة أخرى.',
+  'Find My is on. Turn it off before restoring a backup: Settings → your name → Find My → Find My iPhone.': 'ميزة تحديد الموقع مفعّلة. أوقفها قبل استعادة نسخة احتياطية: الإعدادات ← اسمك ← تحديد الموقع ← تحديد موقع iPhone.',
+  'Find My is on. Turn it off before restoring: Settings → your name → Find My → Find My iPhone.': 'ميزة تحديد الموقع مفعّلة. أوقفها قبل الاستعادة: الإعدادات ← اسمك ← تحديد الموقع ← تحديد موقع iPhone.',
+  'encrypted': 'مشفّرة',
+  'The iPhone is restarting. Keep it connected until it comes back.':
+      'يُعاد تشغيل iPhone. أبقِه متصلاً حتى يعود.',
+  'Restoring to the iPhone': 'جارٍ الاستعادة إلى iPhone',
+  'Copying the backup onto the iPhone. This is the longest step.':
+      'جارٍ نسخ النسخة الاحتياطية إلى iPhone. هذه أطول خطوة.',
+  'Preparing the restore': 'جارٍ تجهيز الاستعادة',
+  'Checking the backup and getting the iPhone ready.':
+      'جارٍ التحقق من النسخة الاحتياطية وتجهيز iPhone.',
+  'Connecting to the iPhone': 'جارٍ الاتصال بـ iPhone',
+  'Unlock the iPhone and keep it connected over USB.':
+      'افتح قفل iPhone وأبقِه متصلاً عبر USB.',
+  'Finishing the backup': 'جارٍ إنهاء النسخ الاحتياطي',
+  'Writing the backup index on this computer.':
+      'جارٍ كتابة فهرس النسخة الاحتياطية على هذا الكمبيوتر.',
+  'Copying from the iPhone': 'جارٍ النسخ من iPhone',
+  'Saving photos, messages, apps and settings. This can take a while.':
+      'جارٍ حفظ الصور والرسائل والتطبيقات والإعدادات. قد يستغرق ذلك بعض الوقت.',
+  'Preparing the backup': 'جارٍ تجهيز النسخ الاحتياطي',
+  'The iPhone is gathering what to send.': 'يجمع iPhone ما سيرسله.',
+  'The restore failed': 'فشلت الاستعادة',
+  'The backup failed': 'فشل النسخ الاحتياطي',
+  'The iPhone did not finish restoring. Keep it unlocked and connected, check that Find My is off, and try again.': 'لم يُكمل iPhone الاستعادة. أبقِه مفتوح القفل ومتصلاً، وتأكد من إيقاف تحديد الموقع، ثم أعد المحاولة.',
+  'The iPhone did not finish the backup. Keep it unlocked and connected, then try again.': 'لم يُكمل iPhone النسخ الاحتياطي. أبقِه مفتوح القفل ومتصلاً، ثم أعد المحاولة.',
+  'Unlock the iPhone and tap Trust if asked.':
+      'افتح قفل iPhone واضغط "وثوق" إذا طُلب منك.',
+  'Turn off Find My: Settings → your name → Find My → Find My iPhone.':
+      'أوقف تحديد الموقع: الإعدادات ← اسمك ← تحديد الموقع ← تحديد موقع iPhone.',
+  'Use a direct USB cable, not a hub.':
+      'استخدم كابل USB مباشراً، وليس موزّعاً.',
+  'Find My is on': 'تحديد الموقع مفعّل',
+  'The iPhone refuses restores while Find My is on. Nothing on the iPhone was changed.': 'يرفض iPhone الاستعادة أثناء تفعيل تحديد الموقع. لم يتغير شيء على iPhone.',
+  'Open Settings → your name → Find My → Find My iPhone and turn it off.':
+      'افتح الإعدادات ← اسمك ← تحديد الموقع ← تحديد موقع iPhone وأوقفه.',
+  'Then start the restore again. You can turn Find My back on afterwards.':
+      'ثم ابدأ الاستعادة مرة أخرى. يمكنك إعادة تفعيل تحديد الموقع بعد ذلك.',
+  'The backup password is needed': 'كلمة سر النسخة الاحتياطية مطلوبة',
+  'This backup is encrypted, so the restore needs the password that was set when encryption was turned on.': 'هذه النسخة الاحتياطية مشفّرة، لذا تحتاج الاستعادة إلى كلمة السر التي عُيّنت عند تشغيل التشفير.',
+  'Start the restore again and enter the backup password.':
+      'ابدأ الاستعادة مرة أخرى وأدخل كلمة سر النسخة الاحتياطية.',
+  'If you do not have the password, this backup cannot be restored.':
+      'إذا لم تكن لديك كلمة السر، فلا يمكن استعادة هذه النسخة.',
+  'The iPhone is locked': 'iPhone مقفل',
+  'The computer cannot talk to a locked iPhone.':
+      'لا يمكن للكمبيوتر التواصل مع iPhone مقفل.',
+  'Unlock the iPhone with the passcode or Face ID.':
+      'افتح قفل iPhone برمز الدخول أو Face ID.',
+  'Leave it unlocked until the backup or restore finishes.':
+      'اتركه مفتوح القفل حتى ينتهي النسخ الاحتياطي أو الاستعادة.',
+  'The iPhone has not trusted this computer': 'لم يثق iPhone بهذا الكمبيوتر',
+  'The iPhone must be unlocked and paired before a backup or restore can run.':
+      'يجب فتح قفل iPhone وإقرانه قبل تشغيل النسخ الاحتياطي أو الاستعادة.',
+  'Unlock the iPhone and tap Trust when asked.':
+      'افتح قفل iPhone واضغط "وثوق" عند الطلب.',
+  'Unplug it, plug it back in, and try again.':
+      'افصله ثم أعد توصيله وحاول مرة أخرى.',
+  'There is not enough free space': 'لا توجد مساحة فارغة كافية',
+  'The backup or restore stopped because this computer or the iPhone ran out of space.': 'توقف النسخ الاحتياطي أو الاستعادة لأن هذا الكمبيوتر أو iPhone نفدت مساحته.',
+  'Free space on this computer, then try again.':
+      'وفّر مساحة على هذا الكمبيوتر ثم أعد المحاولة.',
+  'On the iPhone, delete unused apps or photos if the restore needs more room.': 'على iPhone، احذف التطبيقات أو الصور غير المستخدمة إذا احتاجت الاستعادة إلى مساحة أكبر.',
+  'The iPhone lost its connection': 'فقد iPhone الاتصال',
+  'The cable, a USB hub, or the iPhone locking itself interrupted the transfer.':
+      'قاطع النقلَ الكابلُ أو موزّع USB أو قفل iPhone لنفسه.',
+  'Use a direct USB cable, not a hub or adapter.':
+      'استخدم كابل USB مباشراً، وليس موزّعاً أو محوّلاً.',
+  'Unlock the iPhone, reconnect it, and try again.':
+      'افتح قفل iPhone، وأعد توصيله، ثم حاول مرة أخرى.',
+  'A file could not be copied because the name or path is not valid on this computer. Try the transfer again; if it keeps failing, free some disk space and reconnect the phone.': 'تعذّر نسخ ملف لأن الاسم أو المسار غير صالح على هذا الكمبيوتر. أعد المحاولة؛ إذا استمر الفشل، وفّر مساحة وأعد توصيل الهاتف.',
+  'There is not enough free space on this computer to finish. Free some space and try again.': 'لا توجد مساحة فارغة كافية على هذا الكمبيوتر للإكمال. وفّر مساحة ثم أعد المحاولة.',
+  'A file operation failed: {0}': 'فشلت عملية على ملف: {0}',
+  'Backup complete': 'اكتمل النسخ الاحتياطي',
+  'The backup is saved on this computer.':
+      'حُفظت النسخة الاحتياطية على هذا الكمبيوتر.',
+  'Keep the iPhone unlocked and connected until this finishes.':
+      'أبقِ iPhone مفتوح القفل ومتصلاً حتى ينتهي ذلك.',
+  'Move to Android': 'نقل إلى Android',
+  'This is a separate step from restoring to an iPhone. The chats from the backup above are converted and put on an Android phone.': 'هذه خطوة منفصلة عن الاستعادة إلى iPhone. تُحوَّل محادثات النسخة أعلاه وتُوضع على هاتف Android.',
+  'Building a WhatsApp-only copy of this backup.':
+      'جارٍ إنشاء نسخة من واتساب فقط من هذه النسخة الاحتياطية.',
+  '2/2 {0}': '2/2 {0}',
+  'Back up the iPhone': 'انسخ iPhone احتياطياً',
+  'Add the chats to the iPhone backup':
+      'أضف المحادثات إلى نسخة iPhone الاحتياطية',
+  'Restore to the iPhone ({0} messages)': 'استعد إلى iPhone ({0} رسالة)',
+  'Writing the Android chats into the backup on this computer.':
+      'جارٍ كتابة محادثات Android في النسخة الاحتياطية على هذا الكمبيوتر.',
+  'The move to Android failed': 'فشل النقل إلى Android',
+  'Keep the phone unlocked and connected, check USB debugging, and try again.':
+      'أبقِ الهاتف مفتوح القفل ومتصلاً، وتحقق من تصحيح USB، ثم أعد المحاولة.',
+  'iOS {0}+': 'iOS {0}+',
+  'Fits this device': 'يناسب هذا الجهاز',
+  'Needs iOS {0}': 'يحتاج iOS {0}',
 };

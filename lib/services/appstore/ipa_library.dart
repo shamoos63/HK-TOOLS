@@ -311,3 +311,11 @@ bool isNewerVersion(String? store, String? local) =>
     store != null &&
     local != null &&
     CatalogIndex.compareVersions(store, local) > 0;
+
+/// `true` when [deviceOs] is new enough for an IPA that needs [minimumOs].
+/// Unknown versions count as compatible so a missing value never blocks install.
+bool iosCompatible(String? deviceOs, String? minimumOs) =>
+    deviceOs == null ||
+    minimumOs == null ||
+    minimumOs.isEmpty ||
+    CatalogIndex.compareVersions(deviceOs, minimumOs) >= 0;

@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/l10n/l10n.dart';
+import '../../core/utils/friendly_error.dart';
 import '../../domain/entities/ios_device.dart';
+import '../../services/device/backup_insight.dart';
 import '../../services/device/contacts_service.dart';
 import '../../services/whatsapp/wa_backup_locator.dart';
 import '../../services/whatsapp/wa_backup_patcher.dart';
@@ -80,7 +82,7 @@ class WaBackupRestoreController extends Notifier<WaRestoreState> {
       );
     }
     final service = ref.read(deviceServiceProvider);
-    if (await _findMyOn(device)) {
+    if (await service.findMyOn(device)) {
       return fail(
         tr(
           'Find My is on. The iPhone refuses restores while it is on: open Settings → your name → Find My → Find My iPhone, turn it off, then try again.',
@@ -107,7 +109,7 @@ class WaBackupRestoreController extends Notifier<WaRestoreState> {
     try {
       restoreDir = await _buildRestoreSet(backupDir, outRoot, business);
     } catch (e) {
-      return fail('$e');
+      return fail(friendlyError(e));
     }
 
     // 2. Restore it (the iPhone restarts afterwards).
@@ -121,6 +123,7 @@ class WaBackupRestoreController extends Notifier<WaRestoreState> {
         sourceUdid: p.basename(restoreDir),
         settings: false,
       ),
+      restore: true,
     );
     final done = ref.read(backupJobProvider);
     final ok =
@@ -132,25 +135,10 @@ class WaBackupRestoreController extends Notifier<WaRestoreState> {
       // Only a cleanup.
     }
     if (!ok) {
-      return fail(
-        trf(
-          'Restoring to the iPhone failed: {0}. Keep the iPhone unlocked and connected, check that Find My is off, and try again. Nothing on the iPhone was changed.',
-          [done.log.isEmpty ? tr('unknown error') : done.log.last],
-        ),
-      );
+      final explained = BackupInsight.explain(done.log, restore: true);
+      return fail('${explained.title}. ${explained.message}');
     }
     state = const WaRestoreState(phase: WaRestorePhase.done);
-  }
-
-  Future<bool> _findMyOn(ConnectedDevice d) async {
-    try {
-      final v = (await ref
-          .read(deviceServiceProvider)
-          .domain(d, 'com.apple.fmip'))['IsAssociated'];
-      return v == true || v == 1;
-    } on Object {
-      return false;
-    }
   }
 
   Future<bool> _appMissing(ConnectedDevice d, String bundleId) async {

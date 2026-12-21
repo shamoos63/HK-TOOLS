@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 
 import '../../core/l10n/l10n.dart';
+import '../../services/device/backup_insight.dart';
 import '../../domain/entities/ios_device.dart';
 import '../../services/device/device_service.dart';
 import '../../services/device/device_toolchain.dart';
@@ -46,11 +47,8 @@ Future<String> backUpWhatsAppOnly({
   }
   final done = jobState();
   if (done.status != JobStatus.succeeded) {
-    throw Exception(
-      trf('The iPhone backup failed: {0}', [
-        done.log.isEmpty ? tr('unknown error') : done.log.last,
-      ]),
-    );
+    final explained = BackupInsight.explain(done.log, restore: false);
+    throw Exception('${explained.title}. ${explained.message}');
   }
   return p.join(root, udid);
 }

@@ -105,6 +105,16 @@ class DeviceService {
     return parsePlistDict(out);
   }
 
+  /// Find My blocks restores. `false` when it can't be read.
+  Future<bool> findMyOn(ConnectedDevice d) async {
+    try {
+      final v = (await domain(d, 'com.apple.fmip'))['IsAssociated'];
+      return v == true || v == 1;
+    } on Object {
+      return false;
+    }
+  }
+
   Future<StorageInfo?> storage(ConnectedDevice d) async =>
       DeviceParsers.storage(await domain(d, 'com.apple.disk_usage'));
 

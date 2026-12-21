@@ -106,20 +106,44 @@ abstract final class WaAndroidWriter {
 
     for (final chat in archive.chats) {
       final jid = chat.jid;
-      if (jid.isEmpty || jid.endsWith('@broadcast') || !jid.contains('@')) {
+      if (jid.isEmpty ||
+          jid.endsWith('@broadcast') ||
+          jid.endsWith('@status') ||
+          jid.endsWith('@lid.status') ||
+          !jid.contains('@')) {
         continue;
       }
       final msgs = [...?byChat[jid]]
         ..sort((a, b) => a.timestampMs.compareTo(b.timestampMs));
       final isGroup = chat.isGroup || jid.endsWith('@g.us');
-      final jidRow = s.jid(jid);
+      // Current WhatsApp keys 1:1 chats by LID. Writing only the phone JID
+      // leaves the chat nameless and shows "connected to a new WhatsApp
+      // account"; the LID plus jid_map is what the phone contacts match.
+      final lid = isGroup ? null : archive.phoneToLid[jid];
+      final writeJid = lid ?? jid;
+      final jidRow = s.jid(writeJid);
+      if (lid != null) {
+        final phoneRow = s.jid(
+          jid.endsWith('@s.whatsapp.net') ? jid : writeJid,
+        );
+        if (jid.endsWith('@s.whatsapp.net')) {
+          s.mapLid(jidRow, phoneRow);
+        }
+        s.displayName(jidRow, chat.name);
+      } else if (jid.endsWith('@lid')) {
+        s.displayName(jidRow, chat.name);
+      }
 
-      var chatRow = s.chatFor(jidRow);
+      var chatRow =
+          s.chatFor(jidRow) ??
+          (lid != null && jid.endsWith('@s.whatsapp.net')
+              ? s.chatFor(s.jid(jid))
+              : null);
       if (chatRow == null) {
         chatRow = s.insert('chat', {
           'jid_row_id': jidRow,
           'hidden': 0,
-          'subject': isGroup ? chat.name : null,
+          'subject': chat.name,
           'created_timestamp': msgs.isEmpty ? null : msgs.first.timestampMs,
           'archived': 0,
           'sort_timestamp': msgs.isEmpty ? 0 : msgs.last.timestampMs,
@@ -129,10 +153,15 @@ abstract final class WaAndroidWriter {
           'unseen_important_message_count': 0,
           'group_type': 0,
           'plaintext_disabled': 1,
+          'is_contact': isGroup ? 0 : 1,
         });
         created++;
       } else {
         merged++;
+        s.update('chat', chatRow, {
+          'jid_row_id': jidRow,
+          if (chat.name.trim().isNotEmpty) 'subject': chat.name,
+        });
       }
 
       final seen = s.keyIds(chatRow);
@@ -158,9 +187,14 @@ abstract final class WaAndroidWriter {
           skipped++;
           continue;
         }
-        final sender = isGroup && !m.fromMe && (m.sender?.isNotEmpty ?? false)
-            ? s.jid(m.sender!)
-            : null;
+        int? sender;
+        if (isGroup && !m.fromMe && (m.sender?.isNotEmpty ?? false)) {
+          final senderLid = archive.phoneToLid[m.sender!];
+          sender = s.jid(senderLid ?? m.sender!);
+          if (senderLid != null && m.sender!.endsWith('@s.whatsapp.net')) {
+            s.mapLid(sender, s.jid(m.sender!));
+          }
+        }
         final rowId = s.insert('message', {
           'chat_row_id': chatRow,
           'from_me': m.fromMe ? 1 : 0,
@@ -194,7 +228,7 @@ abstract final class WaAndroidWriter {
             'file_path': rel,
             'file_size': f.lengthSync(),
             'file_length': f.lengthSync(),
-            'mime_type': _mime(local, m.kind),
+            'mime_type': _mime(local, m),
             'media_name': m.kind == WaMediaKind.document ? m.mediaName : null,
             'media_duration': m.mediaDurationSec ?? 0,
             'media_caption': caption,
@@ -272,11 +306,7 @@ abstract final class WaAndroidWriter {
     final h = crypto.sha1.convert(utf8.encode('$jid|$keyId')).bytes;
     final digits = ((h[0] << 24 | h[1] << 16 | h[2] << 8 | h[3]) & 0x7fffffff)
         .toString();
-    final base = local.split(RegExp(r'[\\/]')).last;
-    final dot = base.lastIndexOf('.');
-    final ext = dot > 0
-        ? base.substring(dot).toLowerCase()
-        : _defaultExt(m.kind);
+    final ext = _ext(local, m);
     if (m.kind == WaMediaKind.document && (m.mediaName?.isNotEmpty ?? false)) {
       final safe = _safeDocumentName(m.mediaName!, ext);
       if (safe.isNotEmpty) {
@@ -367,8 +397,23 @@ abstract final class WaAndroidWriter {
     _ => '',
   };
 
-  static String _mime(String path, WaMediaKind k) {
-    final ext = path.toLowerCase().split('.').last;
+  /// iPhone backup files are stored under a hash with no extension, so the
+  /// original name comes from the media path or the document title.
+  static String _ext(String local, WaMessage m) {
+    for (final candidate in [m.mediaPath, m.mediaName, local]) {
+      if (candidate == null || candidate.isEmpty) continue;
+      final base = candidate.split(RegExp(r'[\\/]')).last;
+      final dot = base.lastIndexOf('.');
+      if (dot > 0 && base.length - dot <= 8) {
+        return base.substring(dot).toLowerCase();
+      }
+    }
+    return _defaultExt(m.kind);
+  }
+
+  static String _mime(String path, WaMessage m) {
+    final ext = _ext(path, m).replaceFirst('.', '');
+    final k = m.kind;
     return switch (ext) {
       'jpg' || 'jpeg' => 'image/jpeg',
       'png' => 'image/png',
@@ -382,6 +427,15 @@ abstract final class WaAndroidWriter {
       'aac' => 'audio/aac',
       'mp3' => 'audio/mpeg',
       'pdf' => 'application/pdf',
+      'doc' => 'application/msword',
+      'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'xls' => 'application/vnd.ms-excel',
+      'xlsx' =>
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'ppt' => 'application/vnd.ms-powerpoint',
+      'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      'txt' => 'text/plain',
+      'zip' => 'application/zip',
       _ => switch (k) {
         WaMediaKind.image => 'image/jpeg',
         WaMediaKind.video || WaMediaKind.gif => 'video/mp4',
@@ -498,6 +552,35 @@ class _Store {
             jidRow,
           ]).firstOrNull?['_id']
           as int?;
+
+  void mapLid(int lidRow, int phoneRow) {
+    if (!has('jid_map') || lidRow == phoneRow) return;
+    final existing = db.select(
+      'SELECT jid_row_id FROM jid_map WHERE lid_row_id = ? LIMIT 1',
+      [lidRow],
+    ).firstOrNull;
+    if (existing != null) return;
+    insertRaw('jid_map', {
+      'lid_row_id': lidRow,
+      'jid_row_id': phoneRow,
+      'sort_id': 0,
+    });
+  }
+
+  void displayName(int lidRow, String name) {
+    if (!has('lid_display_name')) return;
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    final existing = db.select(
+      'SELECT display_name FROM lid_display_name WHERE lid_row_id = ? LIMIT 1',
+      [lidRow],
+    ).firstOrNull;
+    if (existing != null) return;
+    insertRaw('lid_display_name', {
+      'lid_row_id': lidRow,
+      'display_name': trimmed,
+    });
+  }
 
   Set<String> keyIds(int chat) => {
     if (_cols['message']!.contains('key_id'))

@@ -168,7 +168,13 @@ class _IphoneMedia {
         "AND flags = 1 AND relativePath LIKE 'Message/%'",
         [match.domain],
       )) {
-        _byPath[r['relativePath'] as String] = r['fileID'] as String;
+        final rel = r['relativePath'] as String;
+        final id = r['fileID'] as String;
+        _byPath[rel] = id;
+        final name = rel.split('/').last;
+        if (name.isNotEmpty) {
+          _byName.putIfAbsent(name, () => []).add(id);
+        }
       }
     } on SqliteException {
       // No media index: messages keep labels.
@@ -179,12 +185,19 @@ class _IphoneMedia {
 
   final String backupDir;
   final _byPath = <String, String>{};
+  final _byName = <String, List<String>>{};
 
   String? resolve(WaMessage m) {
     final path = m.mediaPath;
     if (path == null || path.isEmpty) return null;
-    final rel = path.startsWith('Message/') ? path : 'Message/$path';
-    final id = _byPath[rel] ?? _byPath[path];
+    final cleaned = path.replaceAll('\\', '/');
+    final rel = cleaned.startsWith('Message/') ? cleaned : 'Message/$cleaned';
+    var id = _byPath[rel] ?? _byPath[cleaned] ?? _byPath[path];
+    if (id == null) {
+      final name = cleaned.split('/').last;
+      final hits = name.isEmpty ? null : _byName[name];
+      if (hits != null && hits.length == 1) id = hits.single;
+    }
     if (id == null || id.length < 2) return null;
     final f = File(p.join(backupDir, id.substring(0, 2), id));
     return f.existsSync() ? f.path : null;

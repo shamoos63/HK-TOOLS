@@ -342,6 +342,7 @@ class JobState {
     this.title = '',
     this.progress,
     this.log = const [],
+    this.restore = false,
   });
 
   final JobStatus status;
@@ -350,6 +351,9 @@ class JobState {
   /// 0–1 when the tool reports a percentage.
   final double? progress;
   final List<String> log;
+
+  /// `true` when this job is restoring a backup onto the device.
+  final bool restore;
 }
 
 class BackupJobController extends Notifier<JobState> {
@@ -372,9 +376,13 @@ class BackupJobController extends Notifier<JobState> {
 
   bool get running => _process != null;
 
-  Future<void> run(String title, Future<Process> Function() start) async {
+  Future<void> run(
+    String title,
+    Future<Process> Function() start, {
+    bool restore = false,
+  }) async {
     if (_process != null) return;
-    state = JobState(status: JobStatus.running, title: title);
+    state = JobState(status: JobStatus.running, title: title, restore: restore);
     try {
       final proc = await start();
       _process = proc;
@@ -407,6 +415,7 @@ class BackupJobController extends Notifier<JobState> {
                     ? value
                     : (value > (state.progress ?? 0) ? value : state.progress)),
           log: List.of(log),
+          restore: restore,
         );
       }
       final code = await proc.exitCode;
@@ -417,9 +426,15 @@ class BackupJobController extends Notifier<JobState> {
         title: title,
         progress: failed ? state.progress : 1,
         log: state.log,
+        restore: restore,
       );
     } on Object catch (e) {
-      state = JobState(status: JobStatus.failed, title: title, log: ['$e']);
+      state = JobState(
+        status: JobStatus.failed,
+        title: title,
+        log: ['$e'],
+        restore: restore,
+      );
     } finally {
       _process = null;
     }
@@ -431,6 +446,16 @@ class BackupJobController extends Notifier<JobState> {
 final backupJobProvider = NotifierProvider<BackupJobController, JobState>(
   BackupJobController.new,
 );
+
+/// Whether Find My is associated with [deviceId]. `null` while unknown.
+final findMyProvider = FutureProvider.autoDispose.family<bool?, String>((
+  ref,
+  deviceId,
+) async {
+  final d = ref.read(devicesProvider).byId(deviceId);
+  if (d == null) return null;
+  return ref.read(deviceServiceProvider).findMyOn(d);
+});
 
 // ───────────────────────── firmware restore ─────────────────────────
 
