@@ -152,6 +152,30 @@ void main() {
       expect(second.chatsCreated, 0);
       expect(second.chatsMerged, first.chatsCreated);
     });
+
+    test('empty Android chats do not abort the iPhone import', () {
+      final path = p.join(tmp.path, 'ChatStorage.sqlite');
+      _createIosStore(path);
+      final archive = WaArchive(
+        chats: [
+          ...android.chats,
+          const WaChat(
+            jid: '15550009999@s.whatsapp.net',
+            name: 'Empty',
+            isGroup: false,
+            messageCount: 0,
+          ),
+        ],
+        messages: android.messages,
+      );
+      final r = WaIosWriter.importFile(path, archive);
+      expect(r.messagesAdded, greaterThan(0));
+      expect(
+        WaIosReader.readFile(path).chats
+            .any((c) => c.jid == '15550009999@s.whatsapp.net'),
+        isTrue,
+      );
+    });
   });
 
   group('bplistSetSize', () {

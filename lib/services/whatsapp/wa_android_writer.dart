@@ -109,7 +109,7 @@ abstract final class WaAndroidWriter {
       if (jid.isEmpty || jid.endsWith('@broadcast') || !jid.contains('@')) {
         continue;
       }
-      final msgs = (byChat[jid] ?? const <WaMessage>[])
+      final msgs = [...?byChat[jid]]
         ..sort((a, b) => a.timestampMs.compareTo(b.timestampMs));
       final isGroup = chat.isGroup || jid.endsWith('@g.us');
       final jidRow = s.jid(jid);

@@ -105,6 +105,31 @@ void main() {
     expect(WaAndroidWriter.importFile(path, iphone).messagesAdded, 0);
   });
 
+  test('empty iPhone chats do not abort the Android import', () {
+    final path = p.join(tmp.path, 'msgstore.db');
+    _createAndroidStore(path);
+    final archive = WaArchive(
+      chats: [
+        ...iphone.chats,
+        const WaChat(
+          jid: '15550009999@s.whatsapp.net',
+          name: 'Empty',
+          isGroup: false,
+          messageCount: 0,
+        ),
+      ],
+      messages: iphone.messages,
+    );
+    final r = WaAndroidWriter.importFile(path, archive);
+    expect(r.messagesAdded, greaterThan(0));
+    expect(r.chatsCreated, 2); // the group, plus the empty chat
+    expect(
+      WaParser.parseFile(path).chats
+          .any((c) => c.jid == '15550009999@s.whatsapp.net'),
+      isTrue,
+    );
+  });
+
   test('full package: decrypt, merge, re-encrypt, stage media', () {
     // iPhone backup with the WhatsApp database and one photo.
     final backup = Directory(p.join(tmp.path, 'UDID'))..createSync();

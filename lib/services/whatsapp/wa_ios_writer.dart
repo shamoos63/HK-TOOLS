@@ -143,7 +143,7 @@ abstract final class WaIosWriter {
       if (jid.isEmpty || jid.endsWith('@broadcast') || jid == 'status') {
         continue;
       }
-      final msgs = (byChat[jid] ?? const <WaMessage>[])
+      final msgs = [...?byChat[jid]]
         ..sort((a, b) => a.timestampMs.compareTo(b.timestampMs));
       final isGroup = chat.isGroup || jid.endsWith('@g.us');
 
