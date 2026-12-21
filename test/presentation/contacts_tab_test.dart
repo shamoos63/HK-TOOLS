@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -131,6 +133,46 @@ void main() {
     expect(cards[0].emails.single.value, 'h@example.com');
     expect(cards[1].displayName, 'Only Name');
     expect(cards[1].sameAs(cards[1]), isTrue);
+  });
+
+  test('Arabic vCard names survive UTF-8, Windows-1256 and quoted-printable', () {
+    const arabic = 'محمد شاهين';
+    final utf8Cards = parseVCards(
+      'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:$arabic\r\nTEL:0791234567\r\nEND:VCARD\r\n',
+    );
+    expect(utf8Cards.single.displayName, arabic);
+
+    final qp = parseVCards(
+      'BEGIN:VCARD\r\nVERSION:2.1\r\n'
+      'FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:'
+      '=D9=85=D8=AD=D9=85=D8=AF =D8=B4=D8=A7=D9=87=D9=8A=D9=86\r\n'
+      'TEL:0791234567\r\nEND:VCARD\r\n',
+    );
+    expect(qp.single.displayName, arabic);
+
+    // "محمد" in Windows-1256: E3 CD E3 CF
+    final cp1256 = decodeVCardBytes(
+      Uint8List.fromList([
+        ...'BEGIN:VCARD\nVERSION:2.1\nFN:'.codeUnits,
+        0xE3,
+        0xCD,
+        0xE3,
+        0xCF,
+        ...'\nTEL:0791234567\nEND:VCARD\n'.codeUnits,
+      ]),
+    );
+    expect(parseVCards(cp1256).single.displayName, 'محمد');
+
+    final utf16Units =
+        'BEGIN:VCARD\nFN:$arabic\nTEL:0791234567\nEND:VCARD\n'.codeUnits;
+    final utf16 = decodeVCardBytes(
+      Uint8List.fromList([
+        0xFF,
+        0xFE,
+        for (final c in utf16Units) ...[c & 0xFF, c >> 8],
+      ]),
+    );
+    expect(parseVCards(utf16).single.displayName, arabic);
   });
 
   test('exported vCard reads back the same contacts', () {

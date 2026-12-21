@@ -232,79 +232,114 @@ Future<bool> confirmDialog(
   bool danger = false,
   String? typeToConfirm,
 }) async {
-  final controller = TextEditingController();
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setState) {
-        final armed =
-            typeToConfirm == null || controller.text.trim() == typeToConfirm;
-        return AlertDialog(
-          backgroundColor: HudColors.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: BorderSide(
-              color: danger
-                  ? HudColors.danger.withValues(alpha: 0.5)
-                  : HudColors.glassBorder,
-            ),
-          ),
-          title: Text(title, style: TextStyle(fontSize: 17)),
-          content: SizedBox(
-            width: 460,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  message,
-                  style: TextStyle(
-                    color: HudColors.textMuted,
-                    fontSize: 13,
-                    height: 1.45,
-                  ),
-                ),
-                if (typeToConfirm != null) ...[
-                  SizedBox(height: 16),
-                  Text(
-                    trf('Type {0} to confirm', [typeToConfirm]),
-                    style: TextStyle(fontSize: 12.5),
-                  ),
-                  SizedBox(height: 6),
-                  TextField(
-                    controller: controller,
-                    autofocus: true,
-                    onChanged: (_) => setState(() {}),
-                    style: HudTheme.telemetry(color: HudColors.textPrimary),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            NeonButton(
-              label: tr('Cancel'),
-              variant: NeonVariant.ghost,
-              compact: true,
-              onPressed: () => Navigator.pop(ctx, false),
-            ),
-            NeonButton(
-              label: tr(confirmLabel),
-              variant: danger ? NeonVariant.danger : NeonVariant.primary,
-              compact: true,
-              onPressed: armed ? () => Navigator.pop(ctx, true) : null,
-            ),
-          ],
-        );
-      },
+    builder: (ctx) => _ConfirmDialog(
+      title: title,
+      message: message,
+      confirmLabel: confirmLabel,
+      danger: danger,
+      typeToConfirm: typeToConfirm,
     ),
   );
-  controller.dispose();
   return ok ?? false;
+}
+
+class _ConfirmDialog extends StatefulWidget {
+  const _ConfirmDialog({
+    required this.title,
+    required this.message,
+    required this.confirmLabel,
+    required this.danger,
+    this.typeToConfirm,
+  });
+
+  final String title;
+  final String message;
+  final String confirmLabel;
+  final bool danger;
+  final String? typeToConfirm;
+
+  @override
+  State<_ConfirmDialog> createState() => _ConfirmDialogState();
+}
+
+class _ConfirmDialogState extends State<_ConfirmDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final typeToConfirm = widget.typeToConfirm;
+    final armed =
+        typeToConfirm == null || _controller.text.trim() == typeToConfirm;
+    return AlertDialog(
+      backgroundColor: HudColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: widget.danger
+              ? HudColors.danger.withValues(alpha: 0.5)
+              : HudColors.glassBorder,
+        ),
+      ),
+      title: Text(widget.title, style: TextStyle(fontSize: 17)),
+      content: SizedBox(
+        width: 460,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.message,
+              style: TextStyle(
+                color: HudColors.textMuted,
+                fontSize: 13,
+                height: 1.45,
+              ),
+            ),
+            if (typeToConfirm != null) ...[
+              SizedBox(height: 16),
+              Text(
+                trf('Type {0} to confirm', [typeToConfirm]),
+                style: TextStyle(fontSize: 12.5),
+              ),
+              SizedBox(height: 6),
+              TextField(
+                controller: _controller,
+                autofocus: true,
+                onChanged: (_) => setState(() {}),
+                style: HudTheme.telemetry(color: HudColors.textPrimary),
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        NeonButton(
+          label: tr('Cancel'),
+          variant: NeonVariant.ghost,
+          compact: true,
+          onPressed: () => Navigator.pop(context, false),
+        ),
+        NeonButton(
+          label: tr(widget.confirmLabel),
+          variant: widget.danger ? NeonVariant.danger : NeonVariant.primary,
+          compact: true,
+          onPressed: armed ? () => Navigator.pop(context, true) : null,
+        ),
+      ],
+    );
+  }
 }
 
 /// Single-field text prompt.

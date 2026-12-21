@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:path/path.dart' as p;
@@ -237,10 +238,245 @@ class ContactsSyncService {
   }
 }
 
+/// Decodes a vCard file that may be UTF-8, UTF-16, or a Windows Arabic
+/// code page. Reading every file as UTF-8 turns Arabic names into garbage.
+String decodeVCardBytes(Uint8List bytes) {
+  if (bytes.length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE) {
+    return _utf16(bytes.sublist(2), littleEndian: true);
+  }
+  if (bytes.length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF) {
+    return _utf16(bytes.sublist(2), littleEndian: false);
+  }
+  // UTF-16 without a BOM: ASCII vCard keys leave a 0x00 beside each letter.
+  if (bytes.length >= 8 && bytes.length.isEven) {
+    var zerosOdd = 0, zerosEven = 0;
+    final n = bytes.length < 64 ? bytes.length : 64;
+    for (var i = 0; i < n; i++) {
+      if (bytes[i] != 0) continue;
+      if (i.isOdd) {
+        zerosOdd++;
+      } else {
+        zerosEven++;
+      }
+    }
+    if (zerosOdd > n ~/ 4) return _utf16(bytes, littleEndian: true);
+    if (zerosEven > n ~/ 4) return _utf16(bytes, littleEndian: false);
+  }
+  var start = 0;
+  if (bytes.length >= 3 &&
+      bytes[0] == 0xEF &&
+      bytes[1] == 0xBB &&
+      bytes[2] == 0xBF) {
+    start = 3;
+  }
+  final body = start == 0 ? bytes : bytes.sublist(start);
+  try {
+    return utf8.decode(body);
+  } on FormatException {
+    return _windows1256(body);
+  }
+}
+
+String _utf16(Uint8List bytes, {required bool littleEndian}) {
+  final codes = <int>[];
+  for (var i = 0; i + 1 < bytes.length; i += 2) {
+    codes.add(
+      littleEndian
+          ? bytes[i] | (bytes[i + 1] << 8)
+          : (bytes[i] << 8) | bytes[i + 1],
+    );
+  }
+  return String.fromCharCodes(codes);
+}
+
+/// Windows-1256 (Arabic) bytes that are not valid UTF-8.
+String _windows1256(Uint8List bytes) {
+  const high = <int>[
+    0x20AC,
+    0x067E,
+    0x201A,
+    0x0192,
+    0x201E,
+    0x2026,
+    0x2020,
+    0x2021,
+    0x02C6,
+    0x2030,
+    0x0679,
+    0x2039,
+    0x0152,
+    0x0686,
+    0x0698,
+    0x0688,
+    0x06AF,
+    0x2018,
+    0x2019,
+    0x201C,
+    0x201D,
+    0x2022,
+    0x2013,
+    0x2014,
+    0x06A9,
+    0x2122,
+    0x0691,
+    0x203A,
+    0x0153,
+    0x200C,
+    0x200D,
+    0x06BA,
+    0x00A0,
+    0x060C,
+    0x00A2,
+    0x00A3,
+    0x00A4,
+    0x00A5,
+    0x00A6,
+    0x00A7,
+    0x00A8,
+    0x00A9,
+    0x06BE,
+    0x00AB,
+    0x00AC,
+    0x00AD,
+    0x00AE,
+    0x00AF,
+    0x00B0,
+    0x00B1,
+    0x00B2,
+    0x00B3,
+    0x00B4,
+    0x00B5,
+    0x00B6,
+    0x00B7,
+    0x00B8,
+    0x00B9,
+    0x061B,
+    0x00BB,
+    0x00BC,
+    0x00BD,
+    0x00BE,
+    0x061F,
+    0x06C1,
+    0x0621,
+    0x0622,
+    0x0623,
+    0x0624,
+    0x0625,
+    0x0626,
+    0x0627,
+    0x0628,
+    0x0629,
+    0x062A,
+    0x062B,
+    0x062C,
+    0x062D,
+    0x062E,
+    0x062F,
+    0x0630,
+    0x0631,
+    0x0632,
+    0x0633,
+    0x0634,
+    0x0635,
+    0x0636,
+    0x00D7,
+    0x0637,
+    0x0638,
+    0x0639,
+    0x063A,
+    0x0640,
+    0x0641,
+    0x0642,
+    0x0643,
+    0x00E0,
+    0x0644,
+    0x00E2,
+    0x0645,
+    0x0646,
+    0x0647,
+    0x0648,
+    0x00E7,
+    0x00E8,
+    0x00E9,
+    0x00EA,
+    0x00EB,
+    0x0649,
+    0x064A,
+    0x00EE,
+    0x00EF,
+    0x064B,
+    0x064C,
+    0x064D,
+    0x064E,
+    0x00F4,
+    0x064F,
+    0x0650,
+    0x00F7,
+    0x0651,
+    0x00F9,
+    0x0652,
+    0x00FB,
+    0x00FC,
+    0x200E,
+    0x200F,
+    0x06D2,
+  ];
+  return String.fromCharCodes([
+    for (final b in bytes) b < 0x80 ? b : high[b - 0x80],
+  ]);
+}
+
+Uint8List _quotedPrintable(String value) {
+  final out = BytesBuilder(copy: false);
+  for (var i = 0; i < value.length; i++) {
+    final c = value.codeUnitAt(i);
+    if (c == 0x3D && i + 2 < value.length) {
+      // Soft line breaks were already unfolded; leftover "=" ends the line.
+      if (value[i + 1] == '\n' || value[i + 1] == '\r') {
+        i +=
+            value[i + 1] == '\r' && i + 2 < value.length && value[i + 2] == '\n'
+            ? 2
+            : 1;
+        continue;
+      }
+      final hex = int.tryParse(value.substring(i + 1, i + 3), radix: 16);
+      if (hex != null) {
+        out.addByte(hex);
+        i += 2;
+        continue;
+      }
+    }
+    out.addByte(c & 0xFF);
+  }
+  return out.takeBytes();
+}
+
+String _decodeVCardValue(String head, String rawValue) {
+  final upper = head.toUpperCase();
+  var value = rawValue;
+  if (upper.contains('QUOTED-PRINTABLE')) {
+    final bytes = _quotedPrintable(value);
+    final charset = RegExp(
+      r'CHARSET=([^;:]+)',
+      caseSensitive: false,
+    ).firstMatch(head)?.group(1)?.toUpperCase();
+    value = switch (charset) {
+      'WINDOWS-1256' || 'CP1256' || 'ISO-8859-6' => decodeVCardBytes(bytes),
+      'UTF-16' || 'UTF-16LE' => decodeVCardBytes(
+        Uint8List.fromList([0xFF, 0xFE, ...bytes]),
+      ),
+      _ => utf8.decode(bytes, allowMalformed: true),
+    };
+  }
+  return value;
+}
+
 /// Contacts in a vCard file (2.1 / 3.0 / 4.0): names, organisation, note,
 /// phone numbers and emails.
 List<DeviceContact> parseVCards(String text) {
-  final unfolded = text.replaceAll(RegExp(r'\r?\n[ \t]'), '');
+  final unfolded = text
+      .replaceAll(RegExp(r'=\r?\n'), '')
+      .replaceAll(RegExp(r'\r?\n[ \t]'), '');
   final out = <DeviceContact>[];
   for (final block
       in unfolded.split(RegExp(r'BEGIN:VCARD', caseSensitive: false)).skip(1)) {
@@ -249,8 +485,9 @@ List<DeviceContact> parseVCards(String text) {
     for (final raw in block.split(RegExp(r'\r?\n'))) {
       final i = raw.indexOf(':');
       if (i <= 0) continue;
-      final head = raw.substring(0, i).toUpperCase();
-      final rawValue = raw.substring(i + 1).trim();
+      final head = raw.substring(0, i);
+      final rawValue = _decodeVCardValue(head, raw.substring(i + 1).trim());
+      final headUpper = head.toUpperCase();
       String unescape(String v) => v
           .replaceAll(r'\n', '\n')
           .replaceAll(r'\,', ',')
@@ -260,9 +497,9 @@ List<DeviceContact> parseVCards(String text) {
       List<String> parts() =>
           rawValue.split(RegExp(r'(?<!\\);')).map(unescape).toList();
       final value = unescape(rawValue);
-      final name = head.split(';').first.split('.').last;
+      final name = headUpper.split(';').first.split('.').last;
       String label() {
-        final m = RegExp(r'TYPE=([^;:]+)').firstMatch(head);
+        final m = RegExp(r'TYPE=([^;:]+)').firstMatch(headUpper);
         final t = (m?.group(1) ?? head.split(';').skip(1).join(','))
             .toLowerCase()
             .split(',')
@@ -309,8 +546,9 @@ List<DeviceContact> parseVCards(String text) {
       phones: phones,
       emails: emails,
     );
-    if (c.displayName != '—' || phones.isNotEmpty || emails.isNotEmpty)
+    if (c.displayName != '—' || phones.isNotEmpty || emails.isNotEmpty) {
       out.add(c);
+    }
   }
   return out;
 }

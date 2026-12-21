@@ -86,21 +86,16 @@ class _HudHeaderState extends ConsumerState<HudHeader> {
     final section = ref.watch(sectionProvider);
     final showSearch = !hideSearchIn.contains(section);
     final showBadges = _showBadgesIn.contains(section);
+    // Windows window buttons live in the shell strip above this header.
+    final top = useCustomWindowChrome ? 8.0 : 12 + macTitleBarInset;
     if (!showSearch && !showBadges) {
-      // Just room for the window buttons / drag area.
       return SizedBox(
-        height: useCustomWindowChrome ? 38 : 14 + macTitleBarInset,
+        height: useCustomWindowChrome ? 4 : 14 + macTitleBarInset,
       );
     }
 
     return Padding(
-      // Leave room for the window buttons in the top-right corner (Windows).
-      padding: EdgeInsets.fromLTRB(
-        24,
-        useCustomWindowChrome ? 38 : 12 + macTitleBarInset,
-        24,
-        10,
-      ),
+      padding: EdgeInsets.fromLTRB(24, top, 24, 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

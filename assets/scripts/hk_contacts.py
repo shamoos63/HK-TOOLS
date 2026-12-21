@@ -117,17 +117,32 @@ class Sync:
             pass
 
 
+def _text(value):
+    """Contact fields must be Unicode text. Bytes from the sync plist would
+    otherwise show up as unreadable Arabic names after import."""
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        for enc in ("utf-8", "utf-16", "cp1256"):
+            try:
+                return value.decode(enc)
+            except UnicodeDecodeError:
+                continue
+        return value.decode("utf-8", "replace")
+    return str(value)
+
+
 def to_contacts(records):
     contacts = {}
     for rid, rec in records.items():
         if isinstance(rec, dict) and rec.get(ENTITY_KEY) == E_CONTACT:
             contacts[rid] = {
                 "id": rid,
-                "first": rec.get("first name", ""),
-                "last": rec.get("last name", ""),
-                "middle": rec.get("middle name", ""),
-                "company": rec.get("company name", ""),
-                "note": rec.get("notes", ""),
+                "first": _text(rec.get("first name", "")),
+                "last": _text(rec.get("last name", "")),
+                "middle": _text(rec.get("middle name", "")),
+                "company": _text(rec.get("company name", "")),
+                "note": _text(rec.get("notes", "")),
                 "phones": [],
                 "emails": [],
             }
@@ -142,7 +157,11 @@ def to_contacts(records):
             c = contacts.get(owner)
             if c is None:
                 continue
-            item = {"id": rid, "value": rec.get("value", ""), "label": rec.get("type", "")}
+            item = {
+                "id": rid,
+                "value": _text(rec.get("value", "")),
+                "label": _text(rec.get("type", "")),
+            }
             (c["phones"] if kind == E_PHONE else c["emails"]).append(item)
     return sorted(contacts.values(), key=lambda c: (c["last"] or c["first"] or c["company"]).lower())
 
@@ -156,7 +175,7 @@ def to_entities(upserts):
                            ("middle name", "middle"), ("company name", "company"),
                            ("notes", "note")):
             if c.get(field):
-                rec[key] = c[field]
+                rec[key] = _text(c[field])
         entities[cid] = rec
         for kind, items in ((E_PHONE, c.get("phones") or []), (E_EMAIL, c.get("emails") or [])):
             for i in items:
@@ -165,8 +184,8 @@ def to_entities(upserts):
                 entities[i.get("id") or f"hk-{uuid.uuid4()}"] = {
                     ENTITY_KEY: kind,
                     "contact": [cid],
-                    "value": i["value"],
-                    "type": i.get("label") or ("mobile" if kind == E_PHONE else "home"),
+                    "value": _text(i["value"]),
+                    "type": _text(i.get("label")) or ("mobile" if kind == E_PHONE else "home"),
                 }
     return entities
 
@@ -270,6 +289,9 @@ async def _find_new_ids(udid, before, sent, new_ids):
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     try:
         asyncio.run(main())
     except Exception as e:  # one readable line for the app

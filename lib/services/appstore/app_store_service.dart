@@ -26,6 +26,7 @@ class StoreApp {
     required this.bundleId,
     required this.name,
     this.version,
+    this.minimumOs,
     this.price = 0,
   });
 
@@ -33,6 +34,7 @@ class StoreApp {
   final String bundleId;
   final String name;
   final String? version;
+  final String? minimumOs;
   final double price;
 
   bool get isFree => price == 0;
@@ -228,6 +230,9 @@ abstract final class IpatoolOutput {
           bundleId: a['bundleID'] as String,
           name: a['name'] as String? ?? a['bundleID'] as String,
           version: a['version'] as String?,
+          minimumOs:
+              a['minimumOsVersion'] as String? ??
+              a['minimum_os_version'] as String?,
           price: (a['price'] as num?)?.toDouble() ?? 0,
         ),
   ];

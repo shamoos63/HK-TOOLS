@@ -8,6 +8,7 @@ import 'package:hk_ipsw_manager/presentation/providers/core_providers.dart';
 import 'package:hk_ipsw_manager/presentation/providers/device_providers.dart';
 import 'package:hk_ipsw_manager/presentation/screens/appstore/app_store_screen.dart';
 import 'package:hk_ipsw_manager/services/appstore/app_store_service.dart';
+import 'package:hk_ipsw_manager/services/appstore/ipa_library.dart';
 
 class _Settings extends SettingsController {
   @override
@@ -35,6 +36,7 @@ class _Downloads extends StoreDownloadsController {
       id: '1',
       app: StoreApp(id: 1, bundleId: 'com.x', name: 'X App'),
       platform: StorePlatform.iphone,
+      minimumOs: '16.0',
       fraction: 0.4,
       detail: '4/10 MB',
     ),
@@ -57,6 +59,16 @@ Widget _app({StoreAccount? account, bool missing = false}) => ProviderScope(
     storeAccountProvider.overrideWith(() => _Account(account)),
     devicesProvider.overrideWith(_Devices.new),
     storeDownloadsProvider.overrideWith(_Downloads.new),
+    storeBundleListingsProvider.overrideWith(
+      (ref, ids) async => const {
+        'com.x': StoreListing(
+          bundleId: 'com.x',
+          trackId: 1,
+          version: '1.0',
+          minimumOs: '16.0',
+        ),
+      },
+    ),
   ],
   child: MaterialApp(
     theme: HudTheme.dark(),
@@ -95,6 +107,7 @@ void main() {
     expect(find.text('Search for an app'), findsOneWidget);
     expect(find.text('X App'), findsOneWidget);
     expect(find.text('4/10 MB'), findsOneWidget);
+    expect(find.text('iOS 16.0+'), findsOneWidget);
   });
 
   testWidgets('tool missing', (tester) async {

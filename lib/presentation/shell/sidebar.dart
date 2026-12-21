@@ -148,25 +148,32 @@ class _Credit extends StatelessWidget {
             children: [
               Icon(Icons.favorite_rounded, size: 12, color: HudColors.danger),
               SizedBox(width: 6),
-              Text(
-                trf('Made by {0}', [Branding.author]),
-                style: TextStyle(fontSize: 11.5, color: HudColors.textMuted),
+              Expanded(
+                child: Text(
+                  trf('Made by {0}', [Branding.author]),
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, color: HudColors.textMuted),
+                ),
               ),
             ],
           ),
           const SizedBox(height: 4),
           Row(
             children: [
-              _TinyLink(
-                icon: Icons.send_rounded,
-                label: tr('Telegram'),
-                url: Branding.telegramUrl,
+              Flexible(
+                child: _TinyLink(
+                  icon: Icons.send_rounded,
+                  label: tr('Telegram'),
+                  url: Branding.telegramUrl,
+                ),
               ),
               const SizedBox(width: 14),
-              _TinyLink(
-                icon: Icons.language_rounded,
-                label: tr('Website'),
-                url: Branding.websiteUrl,
+              Flexible(
+                child: _TinyLink(
+                  icon: Icons.language_rounded,
+                  label: tr('Website'),
+                  url: Branding.websiteUrl,
+                ),
               ),
             ],
           ),
@@ -192,13 +199,15 @@ class _TinyLink extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon, size: 12, color: HudColors.cyan),
             const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(fontSize: 11.5, color: HudColors.cyan),
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11.5, color: HudColors.cyan),
+              ),
             ),
           ],
         ),

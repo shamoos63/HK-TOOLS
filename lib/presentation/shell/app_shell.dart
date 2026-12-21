@@ -77,21 +77,25 @@ class _AppShellState extends ConsumerState<AppShell> {
                 child: HudBackground(
                   child: Column(
                     children: [
-                      // Windows: no system title bar. The header doubles as
-                      // the drag area and carries the window buttons.
-                      Stack(
-                        children: [
-                          WindowDragBackground(
-                            child: HudHeader(searchFocus: _searchFocus),
+                      // Windows: no system title bar. Every section keeps
+                      // this strip so minimize / maximize / close stay visible.
+                      if (useCustomWindowChrome)
+                        SizedBox(
+                          height: 38,
+                          child: Stack(
+                            children: [
+                              const WindowDragBackground(
+                                child: SizedBox.expand(),
+                              ),
+                              const Positioned(
+                                top: 0,
+                                right: 0,
+                                child: WindowControls(),
+                              ),
+                            ],
                           ),
-                          if (useCustomWindowChrome)
-                            Positioned(
-                              top: 0,
-                              right: 0,
-                              child: WindowControls(),
-                            ),
-                        ],
-                      ),
+                        ),
+                      HudHeader(searchFocus: _searchFocus),
                       Expanded(
                         child: AnimatedSwitcher(
                           duration: Duration(milliseconds: 260),

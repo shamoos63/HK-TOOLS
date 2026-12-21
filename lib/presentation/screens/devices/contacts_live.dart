@@ -192,7 +192,9 @@ class _LiveContactsState extends ConsumerState<LiveContacts> {
       ],
     );
     if (file == null) return;
-    final cards = parseVCards(await File(file.path).readAsString());
+    final cards = parseVCards(
+      decodeVCardBytes(await File(file.path).readAsBytes()),
+    );
     if (cards.isEmpty) {
       if (mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(

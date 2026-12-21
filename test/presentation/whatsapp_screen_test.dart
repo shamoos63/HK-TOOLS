@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +9,7 @@ import 'package:hk_ipsw_manager/presentation/providers/device_providers.dart';
 import 'package:hk_ipsw_manager/presentation/providers/whatsapp_backup_providers.dart';
 import 'package:hk_ipsw_manager/presentation/providers/whatsapp_providers.dart';
 import 'package:hk_ipsw_manager/presentation/screens/whatsapp/whatsapp_screen.dart';
+import 'package:hk_ipsw_manager/services/device/contacts_service.dart';
 import 'package:hk_ipsw_manager/services/whatsapp/wa_parser.dart';
 
 void main() {
@@ -92,6 +95,42 @@ void main() {
     await tester.pump();
     expect(find.text('Hello from Android'), findsOneWidget);
     expect(find.text('Reply from me'), findsOneWidget);
+  });
+
+  testWidgets('a WhatsApp backup can be deleted from the list', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('hk_wa_backup_');
+    addTearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+    File('${dir.path}/Info.plist').writeAsStringSync('backup');
+    final source = ContactsSource(
+      directory: dir.path,
+      origin: 'HK Tools',
+      deviceName: 'Test iPhone',
+    );
+    final container = ProviderContainer(
+      overrides: [
+        appSupportDirProvider.overrideWithValue('/tmp/hk_support'),
+        downloadsDirProvider.overrideWithValue('/tmp/hk_downloads'),
+        devicesProvider.overrideWith(_NoDevices.new),
+        waAllBackupsProvider.overrideWith((ref) async => [source]),
+      ],
+    );
+    await show(tester, container);
+    container.read(waSourceModeProvider.notifier).set(WaSourceMode.iphone);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Test iPhone'), findsOneWidget);
+    await tester.tap(find.byTooltip('Delete this backup'));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete the backup of Test iPhone?'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'DELETE');
+    await tester.pump();
+    await tester.tap(find.text('Delete backup'));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+    expect(dir.existsSync(), isFalse);
   });
 }
 

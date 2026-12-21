@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import '../../../core/theme/hud_theme.dart';
 import '../../../domain/entities/ios_device.dart';
 import '../../../services/appstore/app_store_service.dart';
+import '../../../services/appstore/ipa_library.dart';
 import '../../providers/app_store_providers.dart';
 import '../../providers/core_providers.dart';
 import '../../providers/device_providers.dart';
@@ -485,6 +486,12 @@ class _BrowserState extends ConsumerState<_Browser> {
                             .read(appIconsProvider.notifier)
                             .ensure(apps.map((a) => a.bundleId)),
                       );
+                      final ids =
+                          (apps.map((a) => a.bundleId).toSet().toList()..sort())
+                              .join(',');
+                      final listings =
+                          ref.watch(storeBundleListingsProvider(ids)).value ??
+                          const <String, StoreListing>{};
                       return apps.isEmpty
                           ? EmptyState(
                               icon: Icons.apps_outage_rounded,
@@ -501,6 +508,9 @@ class _BrowserState extends ConsumerState<_Browser> {
                               itemBuilder: (_, i) => _StoreAppRow(
                                 app: apps[i],
                                 platform: platform,
+                                minimumOs:
+                                    listings[apps[i].bundleId]?.minimumOs ??
+                                    apps[i].minimumOs,
                               ),
                             );
                     },
@@ -513,10 +523,15 @@ class _BrowserState extends ConsumerState<_Browser> {
 }
 
 class _StoreAppRow extends ConsumerWidget {
-  const _StoreAppRow({required this.app, required this.platform});
+  const _StoreAppRow({
+    required this.app,
+    required this.platform,
+    this.minimumOs,
+  });
 
   final StoreApp app;
   final StorePlatform platform;
+  final String? minimumOs;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -543,7 +558,11 @@ class _StoreAppRow extends ConsumerWidget {
                   ),
                 ),
                 Text(
-                  '${app.bundleId}${app.version == null ? '' : '  ·  v${app.version}'}',
+                  [
+                    app.bundleId,
+                    if (app.version != null) 'v${app.version}',
+                    if (minimumOs != null) trf('iOS {0}+', [minimumOs]),
+                  ].join('  ·  '),
                   overflow: TextOverflow.ellipsis,
                   style: HudTheme.telemetry(
                     size: 11.5,
@@ -553,6 +572,10 @@ class _StoreAppRow extends ConsumerWidget {
               ],
             ),
           ),
+          if (minimumOs != null) ...[
+            HudPill(trf('iOS {0}+', [minimumOs]), color: HudColors.textPrimary),
+            const SizedBox(width: 8),
+          ],
           HudPill(
             app.isFree ? tr('Free') : '\$${app.price.toStringAsFixed(2)}',
             color: app.isFree ? HudColors.success : HudColors.warning,
@@ -563,7 +586,11 @@ class _StoreAppRow extends ConsumerWidget {
             tooltip: tr('Download an older version…'),
             onPressed: () => showDialog<void>(
               context: context,
-              builder: (_) => _VersionsDialog(app: app, platform: platform),
+              builder: (_) => _VersionsDialog(
+                app: app,
+                platform: platform,
+                minimumOs: minimumOs,
+              ),
             ),
           ),
           NeonButton(
@@ -613,10 +640,15 @@ Future<void> _downloadIpa(
 }
 
 class _VersionsDialog extends ConsumerWidget {
-  const _VersionsDialog({required this.app, required this.platform});
+  const _VersionsDialog({
+    required this.app,
+    required this.platform,
+    this.minimumOs,
+  });
 
   final StoreApp app;
   final StorePlatform platform;
+  final String? minimumOs;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -646,6 +678,7 @@ class _VersionsDialog extends ConsumerWidget {
                 platform: platform,
                 externalId: newestFirst[i],
                 latest: i == 0,
+                minimumOs: minimumOs ?? app.minimumOs,
               ),
             );
           },
@@ -669,12 +702,14 @@ class _VersionRow extends ConsumerWidget {
     required this.platform,
     required this.externalId,
     required this.latest,
+    this.minimumOs,
   });
 
   final StoreApp app;
   final StorePlatform platform;
   final String externalId;
   final bool latest;
+  final String? minimumOs;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -702,6 +737,10 @@ class _VersionRow extends ConsumerWidget {
               style: HudTheme.telemetry(size: 11.5, color: HudColors.textMuted),
             ),
           ),
+          if (minimumOs != null) ...[
+            HudPill(trf('iOS {0}+', [minimumOs]), color: HudColors.textPrimary),
+            const SizedBox(width: 6),
+          ],
           if (latest) HudPill(tr('Latest'), color: HudColors.cyan),
           const SizedBox(width: 6),
           HudIconButton(
@@ -796,6 +835,11 @@ class _JobTile extends ConsumerWidget {
         .devices
         .where((d) => d.mode.isBooted && d.pairState == PairState.paired)
         .toList();
+    final listing = ref
+        .watch(storeBundleListingsProvider(job.app.bundleId))
+        .value?[job.app.bundleId];
+    final minimumOs = job.minimumOs ?? listing?.minimumOs ?? job.app.minimumOs;
+    final target = devices.firstOrNull;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(10),
@@ -829,6 +873,31 @@ class _JobTile extends ConsumerWidget {
                 ),
             ],
           ),
+          if (minimumOs != null) ...[
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 5,
+              runSpacing: 4,
+              children: [
+                HudPill(
+                  trf('iOS {0}+', [minimumOs]),
+                  color: HudColors.textPrimary,
+                ),
+                if (target != null)
+                  iosCompatible(target.info?.productVersion, minimumOs)
+                      ? HudPill(
+                          tr('Fits this device'),
+                          color: HudColors.success,
+                          mono: false,
+                        )
+                      : HudPill(
+                          trf('Needs iOS {0}', [minimumOs]),
+                          color: HudColors.warning,
+                          mono: false,
+                        ),
+              ],
+            ),
+          ],
           const SizedBox(height: 6),
           if (job.status == StoreJobStatus.downloading) ...[
             job.fraction == null

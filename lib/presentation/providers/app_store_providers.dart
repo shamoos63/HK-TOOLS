@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/utils/folder_access.dart';
 import '../../services/appstore/app_store_service.dart';
+import '../../services/appstore/ipa_library.dart';
 import '../../services/device/device_toolchain.dart';
 import 'core_providers.dart';
 import 'device_providers.dart';
@@ -111,6 +112,19 @@ final storePurchasesProvider = FutureProvider.autoDispose
           ref.watch(appStoreServiceProvider).purchases(platform: platform),
     );
 
+/// App Store listings (including required iOS) for a comma-separated set of
+/// bundle ids. Used by search results and the IPA downloads panel.
+final storeBundleListingsProvider = FutureProvider.autoDispose
+    .family<Map<String, StoreListing>, String>((ref, idsKey) async {
+      if (idsKey.isEmpty) return const {};
+      final host = Platform.localeName.split(RegExp('[_.-]'));
+      final country = host.length > 1 ? host[1].toLowerCase() : 'us';
+      return StoreLookup().lookup(
+        idsKey.split(','),
+        countries: {'us', country}.toList(),
+      );
+    });
+
 final storeVersionIdsProvider = FutureProvider.autoDispose
     .family<List<String>, (StoreApp, StorePlatform)>(
       (ref, key) =>
@@ -132,6 +146,7 @@ class StoreDownload {
     required this.app,
     required this.platform,
     this.versionLabel,
+    this.minimumOs,
     this.status = StoreJobStatus.downloading,
     this.fraction,
     this.detail,
@@ -143,6 +158,7 @@ class StoreDownload {
   final StoreApp app;
   final StorePlatform platform;
   final String? versionLabel;
+  final String? minimumOs;
   final StoreJobStatus status;
   final double? fraction;
   final String? detail;
@@ -155,11 +171,13 @@ class StoreDownload {
     String? detail,
     String? path,
     String? error,
+    String? minimumOs,
   }) => StoreDownload(
     id: id,
     app: app,
     platform: platform,
     versionLabel: versionLabel,
+    minimumOs: minimumOs ?? this.minimumOs,
     status: status ?? this.status,
     fraction: fraction ?? this.fraction,
     detail: detail ?? this.detail,
@@ -202,9 +220,24 @@ class StoreDownloadsController extends Notifier<List<StoreDownload>> {
         app: app,
         platform: platform,
         versionLabel: versionLabel,
+        minimumOs: app.minimumOs,
       ),
       ...state,
     ];
+    if (app.minimumOs == null) {
+      unawaited(() async {
+        try {
+          final listing = (await ref.read(
+            storeBundleListingsProvider(app.bundleId).future,
+          ))[app.bundleId];
+          if (listing?.minimumOs != null) {
+            _update(id, (d) => d.copyWith(minimumOs: listing!.minimumOs));
+          }
+        } on Object {
+          // The job tile looks the listing up as well.
+        }
+      }());
+    }
     try {
       String? path;
       await for (final e
@@ -223,12 +256,19 @@ class StoreDownloadsController extends Notifier<List<StoreDownload>> {
             _update(id, (d) => d.copyWith(fraction: fraction, detail: detail));
           case StoreDownloadDone(path: final done):
             path = done;
+            String? minimumOs = app.minimumOs;
+            try {
+              minimumOs = (await IpaReader.read(done)).minimumOs ?? minimumOs;
+            } on Object {
+              // The listing value is enough when the IPA cannot be read.
+            }
             _update(
               id,
               (d) => d.copyWith(
                 status: StoreJobStatus.done,
                 fraction: 1,
                 path: done,
+                minimumOs: minimumOs,
               ),
             );
         }

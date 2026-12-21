@@ -23,6 +23,14 @@ void main() {
       expect(apps.last.price, 4.99);
     });
 
+    test('search result keeps the required iOS version', () {
+      const out =
+          '{"count":1,"apps":[{"id":1,"bundleID":"com.x","name":"X",'
+          '"version":"1.0","price":0,"minimumOsVersion":"16.0"}]}';
+      final apps = IpatoolOutput.apps(IpatoolOutput.result(out));
+      expect(apps.single.minimumOs, '16.0');
+    });
+
     test('errors become AppStoreException with friendly text', () {
       const out =
           '{"level":"error","error":"failed to get account: failed to get item: '

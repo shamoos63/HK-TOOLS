@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -199,6 +201,9 @@ class WaBackupSource extends ConsumerWidget {
                                       : () => ref
                                             .read(waBackupDirProvider.notifier)
                                             .set(s.directory),
+                                  onDelete: backingUp
+                                      ? null
+                                      : () => _deleteBackup(context, ref, s),
                                 ),
                             ],
                           ),
@@ -248,16 +253,65 @@ class WaBackupSource extends ConsumerWidget {
   }
 }
 
+Future<void> _deleteBackup(
+  BuildContext context,
+  WidgetRef ref,
+  ContactsSource source,
+) async {
+  final size = await ref.read(backupSizeProvider(source.directory).future);
+  if (!context.mounted) return;
+  final name = source.deviceName ?? p.basename(source.directory);
+  final ok = await confirmDialog(
+    context,
+    title: trf('Delete the backup of {0}?', [name]),
+    message: trf(
+      '{0} at {1} will be permanently deleted from this computer. The device itself is not affected.',
+      [formatBytes(size, decimals: 1), source.directory],
+    ),
+    confirmLabel: tr('Delete backup'),
+    danger: true,
+    typeToConfirm: 'DELETE',
+  );
+  if (!ok || !context.mounted) return;
+  try {
+    final dir = Directory(source.directory);
+    await dir.delete(recursive: true);
+    final parent = dir.parent;
+    final root = p.join(ref.read(deviceDataDirProvider), 'Backups');
+    if (p.normalize(parent.path) != p.normalize(root) &&
+        parent.existsSync() &&
+        parent.listSync().isEmpty) {
+      await parent.delete();
+    }
+    if (ref.read(waBackupDirProvider) == source.directory) {
+      ref.read(waBackupDirProvider.notifier).set(null);
+    }
+    ref.invalidate(waAllBackupsProvider);
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(trf('Backup of {0} deleted', [name]))),
+      );
+    }
+  } on Object catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+}
+
 class _BackupRow extends ConsumerWidget {
   const _BackupRow({
     required this.source,
     required this.selected,
     required this.onTap,
+    this.onDelete,
   });
 
   final ContactsSource source;
   final bool selected;
   final VoidCallback? onTap;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -330,6 +384,12 @@ class _BackupRow extends ConsumerWidget {
                 icon: Icons.folder_rounded,
                 tooltip: tr('Show in folder'),
                 onPressed: () => revealPath(s.directory),
+              ),
+              HudIconButton(
+                icon: Icons.delete_outline_rounded,
+                tooltip: tr('Delete this backup'),
+                color: HudColors.danger,
+                onPressed: onDelete,
               ),
             ],
           ),
