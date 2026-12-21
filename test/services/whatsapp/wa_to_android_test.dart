@@ -105,6 +105,55 @@ void main() {
     expect(WaAndroidWriter.importFile(path, iphone).messagesAdded, 0);
   });
 
+  test('document titles with newlines and long captions become safe file names', () {
+    final path = p.join(tmp.path, 'msgstore.db');
+    _createAndroidStore(path);
+    final doc = File(p.join(tmp.path, 'blob'))
+      ..writeAsBytesSync(List.filled(32, 7));
+    const title =
+        '‏_القرار لك عند تبادل الرسائل مع الأنشطة التجارية 📩_‏\n'
+        '‏ما عليك سوى الضغط على أيقونة الإعجاب أو عدم الإعجاب أسفل العروض والإعلامات لمشاركة مدى اهتمامك. سترى المزيد من الأشياء التي تلائم اهتماماتك، وتحدّ من الأشياء التي لا تلائمها.‏';
+    final archive = WaArchive(
+      chats: const [
+        WaChat(
+          jid: '15550001111@s.whatsapp.net',
+          name: 'Docs',
+          isGroup: false,
+          messageCount: 1,
+        ),
+      ],
+      messages: [
+        WaMessage(
+          chatJid: '15550001111@s.whatsapp.net',
+          fromMe: false,
+          timestampMs: 1700000000000,
+          kind: WaMediaKind.document,
+          mediaName: title,
+          mediaPath: 'Message/Media/blob',
+          keyId: 'DOC1',
+        ),
+      ],
+    );
+    final r = WaAndroidWriter.importFile(path, archive, media: (_) => doc.path);
+    expect(r.mediaFiles, hasLength(1));
+    final rel = r.mediaFiles.single.relativePath;
+    expect(rel, startsWith('Media/WhatsApp Documents/'));
+    expect(rel.contains('\n'), isFalse);
+    expect(rel.split('/').last.length, lessThanOrEqualTo(100));
+    final staged = File(p.joinAll([tmp.path, 'out', ...rel.split('/')]))
+      ..parent.createSync(recursive: true);
+    File(r.mediaFiles.single.localPath).copySync(staged.path);
+    expect(staged.existsSync(), isTrue);
+
+    final db = sqlite3.open(path, mode: OpenMode.readOnly);
+    final row = db
+        .select('SELECT file_path, media_name FROM message_media')
+        .single;
+    expect(row['file_path'], rel);
+    expect(row['media_name'], title);
+    db.close();
+  });
+
   test('empty iPhone chats do not abort the Android import', () {
     final path = p.join(tmp.path, 'msgstore.db');
     _createAndroidStore(path);

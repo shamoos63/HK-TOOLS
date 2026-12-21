@@ -278,10 +278,84 @@ abstract final class WaAndroidWriter {
         ? base.substring(dot).toLowerCase()
         : _defaultExt(m.kind);
     if (m.kind == WaMediaKind.document && (m.mediaName?.isNotEmpty ?? false)) {
-      final safe = m.mediaName!.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-      return safe.contains('.') ? '$digits $safe' : '$digits $safe$ext';
+      final safe = _safeDocumentName(m.mediaName!, ext);
+      if (safe.isNotEmpty) {
+        return safe.contains('.') ? '$digits $safe' : '$digits $safe$ext';
+      }
     }
     return '$digits$ext';
+  }
+
+  /// iPhone document titles are often captions, not filenames: they can
+  /// contain newlines, bidi marks, and hundreds of characters. Windows
+  /// rejects those paths, so the on-disk name is cleaned and shortened.
+  /// The original title is still stored in `message_media.media_name`.
+  static String _safeDocumentName(String raw, String ext) {
+    var name = raw
+        .replaceAll(RegExp(r'[\x00-\x1f\x7f]'), ' ')
+        .replaceAll(RegExp(r'[\u200e\u200f\u202a-\u202e\u2066-\u2069]'), '')
+        .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim()
+        .replaceAll(RegExp(r'[. ]+$'), '');
+    if (name.isEmpty) return '';
+    const reserved = {
+      'CON',
+      'PRN',
+      'AUX',
+      'NUL',
+      'COM1',
+      'COM2',
+      'COM3',
+      'COM4',
+      'COM5',
+      'COM6',
+      'COM7',
+      'COM8',
+      'COM9',
+      'LPT1',
+      'LPT2',
+      'LPT3',
+      'LPT4',
+      'LPT5',
+      'LPT6',
+      'LPT7',
+      'LPT8',
+      'LPT9',
+    };
+    final stem = name.contains('.')
+        ? name.substring(0, name.lastIndexOf('.'))
+        : name;
+    if (reserved.contains(stem.toUpperCase())) name = '_$name';
+    const max = 80;
+    if (name.length <= max) return name;
+    var body = name;
+    var suffix = '';
+    if (ext.isNotEmpty && name.toLowerCase().endsWith(ext.toLowerCase())) {
+      suffix = name.substring(name.length - ext.length);
+      body = name.substring(0, name.length - ext.length);
+    } else {
+      final dot = name.lastIndexOf('.');
+      if (dot > 0 && name.length - dot <= 8) {
+        suffix = name.substring(dot);
+        body = name.substring(0, dot);
+      }
+    }
+    final budget = max - suffix.length;
+    if (budget < 1) return _cutUtf16(name, max);
+    return '${_cutUtf16(body, budget).trimRight()}$suffix';
+  }
+
+  /// Truncates to [max] UTF-16 code units without splitting a surrogate pair.
+  static String _cutUtf16(String s, int max) {
+    if (s.length <= max) return s;
+    final out = StringBuffer();
+    for (final r in s.runes) {
+      final next = out.length + (r > 0xffff ? 2 : 1);
+      if (next > max) break;
+      out.writeCharCode(r);
+    }
+    return out.toString();
   }
 
   static String _defaultExt(WaMediaKind k) => switch (k) {
