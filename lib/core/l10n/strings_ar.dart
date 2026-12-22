@@ -1324,6 +1324,7 @@ const arabicStrings = <String, String>{
   'Export selected as vCard': 'تصدير المحدد كـ vCard',
   'Delete selected': 'حذف المحدد',
   'WhatsApp\'s Media folder could not be read on the phone ({0}). Keep the phone unlocked and try again.': 'تعذرت قراءة مجلد الوسائط الخاص بواتساب على الهاتف ({0}). أبقِ الهاتف مفتوحاً وحاول مرة أخرى.',
+  'WhatsApp\'s media could not be copied from the phone ({0}). Keep the phone unlocked and try again.': 'تعذر نسخ وسائط واتساب من الهاتف ({0}). أبقِ الهاتف مفتوحاً وحاول مرة أخرى.',
   'The media copy finished but no files arrived on this computer. Check the free disk space and try again.': 'انتهى نسخ الوسائط لكن لم تصل أي ملفات إلى هذا الكمبيوتر. تحقق من المساحة الفارغة وحاول مرة أخرى.',
   'Find My is on. Turn it off before restoring a backup: Settings → your name → Find My → Find My iPhone.': 'ميزة تحديد الموقع مفعّلة. أوقفها قبل استعادة نسخة احتياطية: الإعدادات ← اسمك ← تحديد الموقع ← تحديد موقع iPhone.',
   'Find My is on. Turn it off before restoring: Settings → your name → Find My → Find My iPhone.': 'ميزة تحديد الموقع مفعّلة. أوقفها قبل الاستعادة: الإعدادات ← اسمك ← تحديد الموقع ← تحديد موقع iPhone.',

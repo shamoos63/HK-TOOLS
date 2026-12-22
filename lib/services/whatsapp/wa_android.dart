@@ -573,25 +573,40 @@ class WaAndroidClient {
     final out = Directory(p.join(localDir, 'Media'))
       ..createSync(recursive: true);
     var done = 0;
+    final failed = <String>[];
     for (final f in folders) {
       onProgress?.call(total == 0 ? 0 : done / total, f);
-      await _pullWithRetry(
-        serial,
-        '$media/$f',
-        out.path,
-        trf('Copying "{0}"', [f]),
-      );
+      try {
+        await _pullWithRetry(
+          serial,
+          '$media/$f',
+          out.path,
+          trf('Copying "{0}"', [f]),
+        );
+      } on AdbException {
+        // One subfolder failing (e.g. "AI Media", a virtual folder that
+        // `ls` shows but `adb pull` can't stat) must not drop every other
+        // photo and video. Skip it and keep copying the rest.
+        failed.add(f);
+      }
       done += sizes[f] ?? 0;
     }
     final copied = out
         .listSync(recursive: true, followLinks: false)
         .whereType<File>()
         .length;
+    // Every folder failed: nothing usable copied, so let the caller fall back
+    // to labels. A partial copy (some folders skipped) is kept.
     if (copied == 0 && total > 0) {
       throw AdbException(
-        tr(
-          'The media copy finished but no files arrived on this computer. Check the free disk space and try again.',
-        ),
+        failed.isEmpty
+            ? tr(
+                'The media copy finished but no files arrived on this computer. Check the free disk space and try again.',
+              )
+            : trf(
+                'WhatsApp\'s media could not be copied from the phone ({0}). Keep the phone unlocked and try again.',
+                [failed.join(', ')],
+              ),
       );
     }
     onProgress?.call(1, '');
