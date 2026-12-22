@@ -71,6 +71,10 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         appSupportDirProvider.overrideWithValue('/tmp/hk_support'),
+        downloadsDirProvider.overrideWithValue('/tmp/hk_downloads'),
+        // The loaded backup now shows a "Move to iPhone" card that lists
+        // connected iPhones; stub devices so no polling timer runs.
+        devicesProvider.overrideWith(_NoDevices.new),
         // Override only the async archive; a plain .db path makes inputs ready.
         waArchiveProvider.overrideWith(
           (ref) async => WaParser.parseFile('test/fixtures/wa_msgstore.db'),
@@ -85,6 +89,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(tester.takeException(), isNull);
+    // A file backup can now be moved onto an iPhone from here.
+    expect(find.text('Move the chats to an iPhone'), findsOneWidget);
     await tester.tap(find.text('Preview (2 chats)'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.textContaining('2 chats · 4 messages'), findsOneWidget);

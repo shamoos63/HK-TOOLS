@@ -1082,6 +1082,10 @@ class _StepsState extends ConsumerState<_Steps> {
                   ),
                 ],
               ),
+              if (flow.includeMedia) ...[
+                const SizedBox(height: 14),
+                _MediaPicker(flow: flow),
+              ],
             ],
           ),
         ),
@@ -1128,6 +1132,199 @@ class _StepsState extends ConsumerState<_Steps> {
       );
     }
   }
+}
+
+/// Lets the user pick which WhatsApp media types to copy (photos, videos,
+/// voice notes…), with each type's size on the phone. Probes the phone once
+/// per app; if the folders can't be read it quietly copies everything.
+class _MediaPicker extends ConsumerWidget {
+  const _MediaPicker({required this.flow});
+
+  final WaAndroidState flow;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final serial = flow.serial;
+    if (serial == null) return const SizedBox.shrink();
+    final ctl = ref.read(waAndroidProvider.notifier);
+    final async = ref.watch(
+      androidMediaFoldersProvider((serial: serial, flavor: flow.flavor)),
+    );
+    return async.when(
+      loading: () => Row(
+        children: [
+          const SizedBox(
+            width: 14,
+            height: 14,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            tr('Reading the media folders on the phone…'),
+            style: TextStyle(fontSize: 12.5, color: HudColors.textMuted),
+          ),
+        ],
+      ),
+      // Can't read the list: fall back to copying everything, no UI noise.
+      error: (_, _) => const SizedBox.shrink(),
+      data: (folders) {
+        if (folders.isEmpty) return const SizedBox.shrink();
+        final selected = flow.mediaFolders;
+        bool isOn(String name) => selected == null || selected.contains(name);
+        void toggle(String name, bool on) {
+          final all = {for (final f in folders) f.name};
+          final now = {
+            for (final f in folders)
+              if (isOn(f.name)) f.name,
+          };
+          if (on) {
+            now.add(name);
+          } else {
+            now.remove(name);
+          }
+          // `null` means "everything", which also covers types added later.
+          ctl.setMediaFolders(now.length == all.length ? null : now);
+        }
+
+        final allOn = selected == null;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  tr('Choose what to copy'),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const Spacer(),
+                _MiniAction(
+                  label: allOn ? tr('Clear all') : tr('Select all'),
+                  onTap: flow.busy
+                      ? null
+                      : () => ctl.setMediaFolders(allOn ? <String>{} : null),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final f in folders)
+                  _MediaChip(
+                    label: _mediaLabel(f.name),
+                    size: f.size,
+                    selected: isOn(f.name),
+                    onTap: flow.busy
+                        ? null
+                        : () => toggle(f.name, !isOn(f.name)),
+                  ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// A short, readable name for a media folder, e.g. "WhatsApp Images" → "Images".
+String _mediaLabel(String name) {
+  final short = name.replaceFirst(RegExp(r'^WhatsApp( Business)? '), '');
+  return tr(short.isEmpty ? name : short);
+}
+
+/// A selectable media-type chip showing its name and size.
+class _MediaChip extends StatelessWidget {
+  const _MediaChip({
+    required this.label,
+    required this.size,
+    required this.selected,
+    this.onTap,
+  });
+
+  final String label;
+  final int size;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? HudColors.success : HudColors.textMuted;
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected
+              ? HudColors.success.withValues(alpha: 0.14)
+              : HudColors.overlay.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected
+                ? HudColors.success.withValues(alpha: 0.5)
+                : HudColors.glassBorder,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              selected
+                  ? Icons.check_circle_rounded
+                  : Icons.radio_button_unchecked_rounded,
+              size: 15,
+              color: color,
+            ),
+            const SizedBox(width: 7),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: selected ? HudColors.textPrimary : HudColors.textMuted,
+              ),
+            ),
+            const SizedBox(width: 7),
+            Text(
+              formatBytes(size),
+              style: TextStyle(fontSize: 11.5, color: HudColors.textMuted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A small text button ("Select all" / "Clear all").
+class _MiniAction extends StatelessWidget {
+  const _MiniAction({required this.label, this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    borderRadius: BorderRadius.circular(6),
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: onTap == null ? HudColors.textMuted : HudColors.cyan,
+        ),
+      ),
+    ),
+  );
 }
 
 enum _State { pending, active, done }

@@ -26,6 +26,17 @@ final androidDevicesProvider = StreamProvider.autoDispose<List<AndroidDevice>>((
   }
 });
 
+/// The media types (and sizes) on the selected phone, so the user can pick
+/// which ones to copy. Keyed by phone + WhatsApp flavor and cached per key.
+final androidMediaFoldersProvider = FutureProvider.autoDispose
+    .family<List<WaMediaFolder>, ({String serial, WaFlavor flavor})>((
+      ref,
+      key,
+    ) {
+      final client = ref.watch(waAndroidClientProvider);
+      return client.listMediaFolders(key.serial, key.flavor);
+    });
+
 enum WaAndroidStep { key, backup, pulling, done }
 
 class WaAndroidState {
@@ -40,6 +51,7 @@ class WaAndroidState {
     this.status,
     this.error,
     this.includeMedia = true,
+    this.mediaFolders,
     this.mediaDir,
     this.mediaProgress,
   });
@@ -61,6 +73,9 @@ class WaAndroidState {
   /// Also copy photos, videos, voice notes and documents from the phone.
   final bool includeMedia;
 
+  /// Which media types to copy (by folder name); `null` copies all of them.
+  final Set<String>? mediaFolders;
+
   /// Local folder holding the copied `Media/` folder, once copied.
   final String? mediaDir;
 
@@ -78,6 +93,7 @@ class WaAndroidState {
     String? Function()? status,
     String? Function()? error,
     bool? includeMedia,
+    Set<String>? Function()? mediaFolders,
     String? Function()? mediaDir,
     double? Function()? mediaProgress,
   }) => WaAndroidState(
@@ -91,6 +107,7 @@ class WaAndroidState {
     status: status != null ? status() : this.status,
     error: error != null ? error() : this.error,
     includeMedia: includeMedia ?? this.includeMedia,
+    mediaFolders: mediaFolders != null ? mediaFolders() : this.mediaFolders,
     mediaDir: mediaDir != null ? mediaDir() : this.mediaDir,
     mediaProgress: mediaProgress != null ? mediaProgress() : this.mediaProgress,
   );
@@ -120,9 +137,15 @@ class WaAndroidFlow extends Notifier<WaAndroidState> {
     );
   }
 
-  void setFlavor(WaFlavor flavor) => state = state.copyWith(flavor: flavor);
+  void setFlavor(WaFlavor flavor) =>
+      // The media types differ per app, so drop any custom selection.
+      state = state.copyWith(flavor: flavor, mediaFolders: () => null);
 
   void setIncludeMedia(bool v) => state = state.copyWith(includeMedia: v);
+
+  /// Which media types to copy (by folder name); `null` copies all of them.
+  void setMediaFolders(Set<String>? folders) =>
+      state = state.copyWith(mediaFolders: () => folders);
 
   void reset() {
     _generation++;
@@ -267,6 +290,7 @@ class WaAndroidFlow extends Notifier<WaAndroidState> {
         serial,
         backup,
         dir,
+        only: state.mediaFolders,
         onProgress: (f, folder) => state = state.copyWith(
           mediaProgress: () => f,
           status: () => folder.isEmpty

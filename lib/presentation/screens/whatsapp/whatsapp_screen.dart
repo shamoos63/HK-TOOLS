@@ -9,12 +9,15 @@ import '../../../core/theme/hud_theme.dart';
 import '../../../core/utils/byte_format.dart';
 import '../../../services/whatsapp/wa_export.dart';
 import '../../../services/whatsapp/wa_parser.dart';
+import '../../../services/whatsapp/wa_android.dart';
 import '../../providers/whatsapp_android_providers.dart';
 import '../../providers/whatsapp_providers.dart';
+import '../../providers/whatsapp_transfer_providers.dart';
 import '../../widgets/hud_widgets.dart';
 import '../devices/device_widgets.dart';
 import 'whatsapp_android_source.dart';
 import 'whatsapp_backup_source.dart';
+import 'whatsapp_transfer_card.dart';
 import 'whatsapp_media.dart';
 import '../../../services/whatsapp/wa_media_index.dart';
 import '../../providers/whatsapp_backup_providers.dart';
@@ -89,8 +92,19 @@ class _WhatsAppScreenState extends ConsumerState<WhatsAppScreen> {
           Expanded(
             child: _page == 0
                 ? switch (mode) {
-                    WaSourceMode.file => const SingleChildScrollView(
-                      child: _InputCard(),
+                    WaSourceMode.file => SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const _InputCard(),
+                          // Once the backup is loaded, offer to move it onto an
+                          // iPhone — the same step as the Android flow's step 4.
+                          if (inputs.ready) ...[
+                            const SizedBox(height: 14),
+                            const _FileMoveCard(),
+                          ],
+                        ],
+                      ),
                     ),
                     WaSourceMode.android => const SingleChildScrollView(
                       child: WaAndroidSource(),
@@ -290,6 +304,53 @@ class _InputCard extends ConsumerWidget {
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Moves a chat backup loaded from a file onto a connected iPhone. Wraps the
+/// shared [WaTransferCard] with a WhatsApp / WhatsApp Business toggle so the
+/// chats land in the right app (a lone `.crypt15` has no media, so photos and
+/// videos show as labels).
+class _FileMoveCard extends ConsumerWidget {
+  const _FileMoveCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final flavor = ref.watch(waAndroidProvider).flavor;
+    final ctl = ref.read(waAndroidProvider.notifier);
+    final running = ref.watch(waTransferProvider).running;
+    return GlassPanel(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.phone_iphone_rounded, size: 20, color: HudColors.cyan),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  tr('Move the chats to an iPhone'),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              for (final f in WaFlavor.values)
+                HudChipTab(
+                  label: tr(f.label),
+                  active: flavor == f,
+                  enabled: !running,
+                  onTap: () => ctl.setFlavor(f),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const WaTransferCard(),
         ],
       ),
     );

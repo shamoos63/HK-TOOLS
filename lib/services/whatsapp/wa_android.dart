@@ -205,6 +205,15 @@ class AndroidWaBackup {
   bool get isLatest => fileName.startsWith('msgstore.db.');
 }
 
+/// A media type inside WhatsApp's `Media` folder (e.g. "WhatsApp Images"),
+/// with its size on the phone, so the user can pick what to copy.
+class WaMediaFolder {
+  const WaMediaFolder(this.name, this.size);
+
+  final String name;
+  final int size;
+}
+
 class WaAndroidClient {
   WaAndroidClient({this.customDirectory});
 
@@ -245,17 +254,19 @@ class WaAndroidClient {
 
   bool get hasAdb => resolveAdb() != null;
 
+  String _requireAdb() =>
+      resolveAdb() ??
+      (throw AdbException(
+        tr(
+          'adb was not found. Install Android platform-tools (macOS: "brew install --cask android-platform-tools"; Windows: "winget install Google.PlatformTools") or put adb in the device tools folder.',
+        ),
+      ));
+
   Future<ToolResult> _run(
     List<String> args, {
     Duration timeout = const Duration(seconds: 20),
   }) async {
-    final adb =
-        resolveAdb() ??
-        (throw AdbException(
-          tr(
-            'adb was not found. Install Android platform-tools (macOS: "brew install --cask android-platform-tools"; Windows: "winget install Google.PlatformTools") or put adb in the device tools folder.',
-          ),
-        ));
+    final adb = _requireAdb();
     final process = await Process.start(adb, args);
     unawaited(process.stdin.close().catchError((_) {}));
     final out = StringBuffer();
@@ -508,29 +519,27 @@ class WaAndroidClient {
   static String whatsAppRootOf(AndroidWaBackup backup) =>
       p.posix.dirname(p.posix.dirname(backup.remotePath));
 
-  /// Copies the phone's WhatsApp `Media` folder (photos, videos, voice notes,
-  /// documents…) to `<localDir>/Media`, one subfolder at a time so progress can
-  /// be reported. Returns the number of bytes copied. Folders that only hold
-  /// status updates or caches are skipped.
-  Future<int> pullMedia(
+  /// Finds the readable `Media` folder on the phone and lists its media
+  /// subfolders (photos, videos, voice notes…). Folders that only hold status
+  /// updates or caches are left out. Throws if none can be read.
+  ///
+  /// The Media folder can be next to the backup's Databases folder, or at the
+  /// scoped-storage / legacy locations of this WhatsApp; [backup] is optional
+  /// so the list can be shown before a backup is even made.
+  Future<({String root, List<String> folders})> _mediaRoot(
     String serial,
-    AndroidWaBackup backup,
-    String localDir, {
-    void Function(double fraction, String folder)? onProgress,
-  }) async {
-    // Where the Media folder can be: next to the backup's Databases folder,
-    // then the scoped-storage and legacy locations of this WhatsApp.
-    final appFolder = backup.flavor == WaFlavor.business
+    WaFlavor flavor, [
+    AndroidWaBackup? backup,
+  ]) async {
+    final appFolder = flavor == WaFlavor.business
         ? 'WhatsApp Business'
         : 'WhatsApp';
     final roots = <String>{
-      '${whatsAppRootOf(backup)}/Media',
-      '/storage/emulated/0/Android/media/${backup.flavor.package}/$appFolder/Media',
-      '/sdcard/Android/media/${backup.flavor.package}/$appFolder/Media',
+      if (backup != null) '${whatsAppRootOf(backup)}/Media',
+      '/storage/emulated/0/Android/media/${flavor.package}/$appFolder/Media',
+      '/sdcard/Android/media/${flavor.package}/$appFolder/Media',
       '/storage/emulated/0/$appFolder/Media',
     };
-    String? media;
-    var folders = const <String>[];
     final problems = <String>[];
     for (final root in roots) {
       // stderr is kept: a silent empty listing used to make the transfer
@@ -547,41 +556,90 @@ class WaAndroidClient {
               !l.contains('Backup Excluded'))
             l.trim(),
       ];
-      if (names.isNotEmpty) {
-        media = root;
-        folders = names;
-        break;
-      }
+      if (names.isNotEmpty) return (root: root, folders: names);
       final why = '${r.stderr}\n${r.stdout}'.trim();
       problems.add('$root: ${why.isEmpty ? 'empty' : why.split('\n').first}');
     }
-    if (media == null) {
-      throw AdbException(
-        trf(
-          'WhatsApp\'s Media folder could not be read on the phone ({0}). Keep the phone unlocked and try again.',
-          [problems.join('; ')],
-        ),
-      );
-    }
+    throw AdbException(
+      trf(
+        'WhatsApp\'s Media folder could not be read on the phone ({0}). Keep the phone unlocked and try again.',
+        [problems.join('; ')],
+      ),
+    );
+  }
+
+  /// Size in bytes of each media subfolder, measured on the phone with `du`
+  /// (the lookups run together so a long list stays quick).
+  Future<Map<String, int>> _folderSizes(
+    String serial,
+    String root,
+    List<String> folders,
+  ) async {
     final sizes = <String, int>{};
-    for (final f in folders) {
-      final du = await _shell(serial, "du -sk '$media/$f' 2>/dev/null");
-      sizes[f] =
-          (int.tryParse(du.trim().split(RegExp(r'\s+')).first) ?? 0) * 1024;
-    }
+    await Future.wait([
+      for (final f in folders)
+        () async {
+          final du = await _shell(serial, "du -sk '$root/$f' 2>/dev/null");
+          sizes[f] =
+              (int.tryParse(du.trim().split(RegExp(r'\s+')).first) ?? 0) * 1024;
+        }(),
+    ]);
+    return sizes;
+  }
+
+  /// The media types on the phone (WhatsApp Images, Video, Voice Notes…) with
+  /// their sizes, so the user can choose which ones to copy.
+  Future<List<WaMediaFolder>> listMediaFolders(
+    String serial,
+    WaFlavor flavor, {
+    AndroidWaBackup? backup,
+  }) async {
+    final (:root, :folders) = await _mediaRoot(serial, flavor, backup);
+    final sizes = await _folderSizes(serial, root, folders);
+    final list = [for (final f in folders) WaMediaFolder(f, sizes[f] ?? 0)];
+    list.sort((a, b) => b.size.compareTo(a.size));
+    return list;
+  }
+
+  /// Copies the phone's WhatsApp `Media` folder (photos, videos, voice notes,
+  /// documents…) to `<localDir>/Media`, one subfolder at a time so progress can
+  /// be reported. Pass [only] to copy just those media types (by folder name);
+  /// `null` copies everything. Returns the number of bytes copied.
+  Future<int> pullMedia(
+    String serial,
+    AndroidWaBackup backup,
+    String localDir, {
+    void Function(double fraction, String folder)? onProgress,
+    Set<String>? only,
+  }) async {
+    final (:root, :folders) = await _mediaRoot(serial, backup.flavor, backup);
+    final selected = only == null
+        ? folders
+        : [
+            for (final f in folders)
+              if (only.contains(f)) f,
+          ];
+    final sizes = await _folderSizes(serial, root, selected);
     final total = sizes.values.fold<int>(0, (a, b) => a + b);
     final out = Directory(p.join(localDir, 'Media'))
       ..createSync(recursive: true);
     var done = 0;
     final failed = <String>[];
-    for (final f in folders) {
+    for (final f in selected) {
       onProgress?.call(total == 0 ? 0 : done / total, f);
       try {
-        await _pullWithRetry(
+        await _pullFolderWithProgress(
           serial,
-          '$media/$f',
+          '$root/$f',
           out.path,
           trf('Copying "{0}"', [f]),
+          onBytes: (bytes) {
+            if (total == 0) return;
+            onProgress?.call(
+              ((done + bytes) / total).clamp(0, 1).toDouble(),
+              f,
+            );
+          },
         );
       } on AdbException {
         // One subfolder failing (e.g. "AI Media", a virtual folder that
@@ -610,6 +668,92 @@ class WaAndroidClient {
       );
     }
     onProgress?.call(1, '');
+    return total;
+  }
+
+  /// `adb pull` of one media folder that reports progress from the growing
+  /// local copy and gives up on a folder that stops transferring for [stall],
+  /// instead of hanging for hours on a USB hiccup. A folder with huge files
+  /// used to leave the bar frozen between folders; this reports real progress.
+  Future<void> _pullFolderWithProgress(
+    String serial,
+    String remote,
+    String localParent,
+    String what, {
+    required void Function(int localBytes) onBytes,
+    int attempts = 3,
+    Duration stall = const Duration(minutes: 6),
+  }) async {
+    final adb = _requireAdb();
+    final localFolder = Directory(
+      p.join(localParent, p.posix.basename(remote)),
+    );
+    String? lastError;
+    for (var i = 0; i < attempts; i++) {
+      if (i > 0) {
+        await _run([
+          '-s',
+          serial,
+          'wait-for-device',
+        ], timeout: const Duration(minutes: 2));
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
+      final process = await Process.start(adb, [
+        '-s',
+        serial,
+        'pull',
+        remote,
+        localParent,
+      ]);
+      unawaited(process.stdin.close().catchError((_) {}));
+      final err = StringBuffer();
+      final outDone = process.stdout.transform(_utf8.decoder).drain<void>();
+      final errDone = process.stderr
+          .transform(_utf8.decoder)
+          .forEach(err.write);
+      var stalled = false;
+      var lastBytes = -1;
+      var lastGrowth = DateTime.now();
+      final poll = Timer.periodic(const Duration(seconds: 2), (_) {
+        final bytes = _dirSize(localFolder);
+        onBytes(bytes);
+        if (bytes != lastBytes) {
+          lastBytes = bytes;
+          lastGrowth = DateTime.now();
+        } else if (DateTime.now().difference(lastGrowth) > stall) {
+          stalled = true;
+          process.kill();
+        }
+      });
+      final code = await process.exitCode;
+      poll.cancel();
+      await Future.wait([outDone, errDone])
+          .timeout(const Duration(seconds: 2), onTimeout: () => const []);
+      onBytes(_dirSize(localFolder));
+      if (code == 0 && !stalled) return;
+      lastError = stalled
+          ? tr('the copy stopped making progress')
+          : (err.toString().trim().isEmpty
+                ? tr('adb pull failed')
+                : err.toString().trim().split('\n').last);
+    }
+    throw AdbException(trf('{0} failed: {1}', [what, lastError ?? '']));
+  }
+
+  /// Total bytes of the files under [dir] right now (used to follow a copy in
+  /// progress); unreadable files are counted on a later poll.
+  static int _dirSize(Directory dir) {
+    if (!dir.existsSync()) return 0;
+    var total = 0;
+    for (final e in dir.listSync(recursive: true, followLinks: false)) {
+      if (e is File) {
+        try {
+          total += e.lengthSync();
+        } on FileSystemException {
+          // A file still being written; it is counted on the next poll.
+        }
+      }
+    }
     return total;
   }
 
