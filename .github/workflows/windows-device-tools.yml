@@ -91,4 +91,4 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Windows device tools $TAG" \
             --notes "idevicerestore, irecovery, ideviceinstaller and the libimobiledevice stack (MSYS2 MinGW64 build)." \
-            --latest
+            --latest=false

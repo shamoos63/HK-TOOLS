@@ -9,7 +9,7 @@ A desktop app (macOS and Windows 10/11, built with Flutter) for working with iPh
 and iPads: device info and control, firmware (IPSW) downloads and flashing, apps,
 backups, and WhatsApp transfer between Android and iPhone.
 
-Version **3.0.0**.
+Version **3.1.0**.
 
 ---
 
@@ -187,8 +187,23 @@ setup assistant with [uv](https://github.com/astral-sh/uv), using its own Python
 | adb | WhatsApp from Android | `winget install Google.PlatformTools` |
 
 The Windows device tools workflow rebuilds the libimobiledevice stack monthly (or on
-demand from the Actions tab) and publishes `hk-tools-windows-device-tools.zip` as the
-latest release. The repository must stay public so the app can download it.
+demand from the Actions tab) and publishes `hk-tools-windows-device-tools.zip`. The
+repository must stay public so the app can download it.
+
+## Windows updates
+
+Pushing to `main` runs `.github/workflows/windows-release.yml`. That workflow builds
+the Windows app and publishes `HK-Tools-<version>-windows.zip` plus
+`hk-tools-update.json` on the `v<version>` release. A later push with the same
+version replaces those files.
+
+On Windows, HK Tools checks that release at startup. When the published version is
+newer, or the same version was rebuilt from a newer commit, a banner offers to
+download the zip, check its SHA-256, replace the files beside `hk_tools.exe`, and
+restart. Settings and downloads live in AppData, so they stay in place.
+
+Copies older than 3.1.0 do not include this check. Install 3.1.0 once from the
+release zip; later updates are offered inside the app.
 
 ## Development
 

@@ -203,6 +203,9 @@ abstract final class WaIosWriter {
 
       // ── chat session ──
       var sessionPk = s.existingSession(sessionJid, phoneJid: phoneJid);
+      if (sessionPk != null) {
+        s.hideEmptyDuplicates(sessionPk, sessionJid, phoneJid);
+      }
       if (sessionPk == null) {
         sessionPk = s.insert('ZWACHATSESSION', 'WAChatSession', {
           'ZCONTACTJID': sessionJid,
@@ -256,7 +259,37 @@ abstract final class WaIosWriter {
             ? m.keyId!
             : _syntheticId(jid, m, i);
         if (!seen.add(stanza)) {
+          // The message is already on the iPhone from an earlier move. A
+          // retry still has to attach the photo: the earlier move may have
+          // stored only a label, and skipping here is why a second move
+          // reported 0 messages and 0 photos.
           skipped++;
+          final existing = s.messagePk(sessionPk, stanza);
+          if (existing != null &&
+              _iosMediaType(m.kind) != null &&
+              canMedia &&
+              !s.hasMedia(existing)) {
+            final local = resolve?.call(m);
+            if (local == null) {
+              missing++;
+            } else {
+              _attachMedia(
+                s,
+                m,
+                existing,
+                local,
+                sessionJid,
+                jid,
+                stanza,
+                files,
+              );
+            }
+          } else if (existing != null && s.hasMedia(existing)) {
+            final local = resolve?.call(m);
+            if (local != null) {
+              _copyExistingMedia(s, existing, local, files);
+            }
+          }
           continue;
         }
         int? memberPk;
@@ -292,62 +325,7 @@ abstract final class WaIosWriter {
           'ZSPOTLIGHTSTATUS': 0,
         });
         if (local != null) {
-          // Laid out like iPhone WhatsApp's own media (seen in a real
-          // backup): Media/<jid>/<u0>/<u1>/<uuid>.<ext>, a .thumb JPEG
-          // next to photos and videos, the MIME type in ZVCARDSTRING and
-          // the file's SHA-256 (base64) in ZVCARDNAME.
-          final f = File(local);
-          final ext = _ext(local, m);
-          final h = crypto.sha1.convert(utf8.encode('$jid|$stanza')).toString();
-          final uuid =
-              '${h.substring(0, 8)}-${h.substring(8, 12)}-'
-              '4${h.substring(13, 16)}-a${h.substring(17, 20)}-'
-              '${h.substring(20, 32)}';
-          final base = 'Media/$sessionJid/${uuid[0]}/${uuid[1]}/$uuid';
-          final rel = '$base$ext';
-          final size = f.lengthSync();
-          final bytesForHash = f.readAsBytesSync();
-          final hash =
-              m.mediaHash ??
-              base64.encode(crypto.sha256.convert(bytesForHash).bytes);
-          // A preview: WhatsApp's own Android thumbnail, else (photos) the
-          // photo itself.
-          final thumb =
-              m.thumbnail ??
-              (m.kind == WaMediaKind.image && (ext == '.jpg' || ext == '.jpeg')
-                  ? bytesForHash
-                  : null);
-          final thumbRel = thumb == null ? null : '$base.thumb';
-          final itemPk = s.insert('ZWAMEDIAITEM', 'WAMediaItem', {
-            'ZMESSAGE': pk,
-            'ZMEDIALOCALPATH': rel,
-            'ZXMPPTHUMBPATH': thumbRel,
-            'ZFILESIZE': size,
-            'ZMEDIAORIGIN': 0,
-            'ZMOVIEDURATION': m.mediaDurationSec,
-            'ZVCARDSTRING': m.mediaMime ?? _mimeFor(ext, m.kind),
-            'ZVCARDNAME': hash,
-            'ZTITLE': m.kind == WaMediaKind.document
-                ? (m.mediaName ?? local.split(Platform.pathSeparator).last)
-                : ((caption == null || caption.isEmpty) ? null : caption),
-          });
-          s.update('ZWAMESSAGE', pk, {'ZMEDIAITEM': itemPk});
-          files.add(
-            WaIosMediaFile(
-              localPath: local,
-              relativePath: 'Message/$rel',
-              size: size,
-            ),
-          );
-          if (thumb != null) {
-            files.add(
-              WaIosMediaFile(
-                bytes: thumb,
-                relativePath: 'Message/$thumbRel',
-                size: thumb.length,
-              ),
-            );
-          }
+          _attachMedia(s, m, pk, local, sessionJid, jid, stanza, files);
         }
         added++;
         lastPk = pk;
@@ -393,6 +371,102 @@ abstract final class WaIosWriter {
       messagesSkipped: skipped,
       mediaFiles: files,
       mediaMissing: missing,
+    );
+  }
+
+  /// Turns a message into a real media message and queues the file for the
+  /// backup. Used both for a new message and for one an earlier move left as
+  /// a label.
+  static void _attachMedia(
+    _Store s,
+    WaMessage m,
+    int pk,
+    String local,
+    String sessionJid,
+    String jid,
+    String stanza,
+    List<WaIosMediaFile> files,
+  ) {
+    final iosType = _iosMediaType(m.kind);
+    if (iosType == null) return;
+    // Laid out like iPhone WhatsApp's own media (seen in a real backup):
+    // Media/<jid>/<u0>/<u1>/<uuid>.<ext>, a .thumb JPEG next to photos and
+    // videos, the MIME type in ZVCARDSTRING and the file's SHA-256 (base64)
+    // in ZVCARDNAME.
+    final f = File(local);
+    final ext = _ext(local, m);
+    final h = crypto.sha1.convert(utf8.encode('$jid|$stanza')).toString();
+    final uuid =
+        '${h.substring(0, 8)}-${h.substring(8, 12)}-'
+        '4${h.substring(13, 16)}-a${h.substring(17, 20)}-'
+        '${h.substring(20, 32)}';
+    final base = 'Media/$sessionJid/${uuid[0]}/${uuid[1]}/$uuid';
+    final rel = '$base$ext';
+    final size = f.lengthSync();
+    final bytesForHash = f.readAsBytesSync();
+    final hash =
+        m.mediaHash ?? base64.encode(crypto.sha256.convert(bytesForHash).bytes);
+    final caption = m.text?.trim();
+    final thumb =
+        m.thumbnail ??
+        (m.kind == WaMediaKind.image && (ext == '.jpg' || ext == '.jpeg')
+            ? bytesForHash
+            : null);
+    final thumbRel = thumb == null ? null : '$base.thumb';
+    final itemPk = s.insert('ZWAMEDIAITEM', 'WAMediaItem', {
+      'ZMESSAGE': pk,
+      'ZMEDIALOCALPATH': rel,
+      'ZXMPPTHUMBPATH': thumbRel,
+      'ZFILESIZE': size,
+      'ZMEDIAORIGIN': 0,
+      'ZMOVIEDURATION': m.mediaDurationSec,
+      'ZVCARDSTRING': m.mediaMime ?? _mimeFor(ext, m.kind),
+      'ZVCARDNAME': hash,
+      'ZTITLE': m.kind == WaMediaKind.document
+          ? (m.mediaName ?? local.split(Platform.pathSeparator).last)
+          : ((caption == null || caption.isEmpty) ? null : caption),
+    });
+    s.update('ZWAMESSAGE', pk, {
+      'ZMEDIAITEM': itemPk,
+      'ZMESSAGETYPE': iosType,
+      'ZTEXT': null,
+      'ZMEDIASECTIONID': _sectionId(m.timestampMs),
+    });
+    files.add(
+      WaIosMediaFile(
+        localPath: local,
+        relativePath: 'Message/$rel',
+        size: size,
+      ),
+    );
+    if (thumb != null) {
+      files.add(
+        WaIosMediaFile(
+          bytes: thumb,
+          relativePath: 'Message/$thumbRel',
+          size: thumb.length,
+        ),
+      );
+    }
+  }
+
+  /// Queues the file for a message that already points at a media path, so a
+  /// later restore still puts the photo on the phone.
+  static void _copyExistingMedia(
+    _Store s,
+    int messagePk,
+    String local,
+    List<WaIosMediaFile> files,
+  ) {
+    final path = s.mediaPath(messagePk);
+    if (path == null || path.isEmpty) return;
+    final rel = path.startsWith('Message/') ? path : 'Message/$path';
+    files.add(
+      WaIosMediaFile(
+        localPath: local,
+        relativePath: rel,
+        size: File(local).lengthSync(),
+      ),
     );
   }
 
@@ -568,29 +642,106 @@ class _Store {
 
   /// The chat already on the iPhone for this person: by privacy id, by phone
   /// number, or by the phone number stored beside a privacy-id chat.
+  /// When more than one row matches, the one that already holds messages wins
+  /// so a retry does not open an empty chat and leave the history behind.
   int? existingSession(String jid, {String? phoneJid}) {
-    int? byJid(String value) =>
-        db.select(
-              'SELECT Z_PK FROM ZWACHATSESSION WHERE ZCONTACTJID = ? '
-              'ORDER BY Z_PK LIMIT 1',
-              [value],
-            ).firstOrNull?['Z_PK']
-            as int?;
-    final direct = byJid(jid);
-    if (direct != null) return direct;
+    final ids = <int>{};
+    void add(String sql, String value) {
+      for (final r in db.select(sql, [value])) {
+        final pk = r['Z_PK'];
+        if (pk is int) ids.add(pk);
+      }
+    }
+
+    add('SELECT Z_PK FROM ZWACHATSESSION WHERE ZCONTACTJID = ?', jid);
     if (phoneJid != null && phoneJid != jid) {
-      final phone = byJid(phoneJid);
-      if (phone != null) return phone;
+      add('SELECT Z_PK FROM ZWACHATSESSION WHERE ZCONTACTJID = ?', phoneJid);
     }
     if (phoneJid != null && hasColumn('ZWACHATSESSION', 'ZCONTACTIDENTIFIER')) {
-      return db.select(
-            'SELECT Z_PK FROM ZWACHATSESSION WHERE ZCONTACTIDENTIFIER = ? '
-            'ORDER BY Z_PK LIMIT 1',
-            [phoneJid],
-          ).firstOrNull?['Z_PK']
-          as int?;
+      add(
+        'SELECT Z_PK FROM ZWACHATSESSION WHERE ZCONTACTIDENTIFIER = ?',
+        phoneJid,
+      );
     }
-    return null;
+    if (ids.isEmpty) return null;
+    int? best;
+    var bestCount = -1;
+    for (final pk in ids) {
+      final n =
+          db.select(
+                'SELECT COUNT(*) c FROM ZWAMESSAGE WHERE ZCHATSESSION = ?',
+                [pk],
+              ).first['c']
+              as int;
+      if (n > bestCount) {
+        best = pk;
+        bestCount = n;
+      }
+    }
+    return best;
+  }
+
+  /// Hides another row for the same person when that row has no messages.
+  /// WhatsApp would otherwise open the empty one.
+  void hideEmptyDuplicates(int keep, String jid, String? phoneJid) {
+    final ids = <int>{};
+    for (final r in db.select(
+      'SELECT Z_PK FROM ZWACHATSESSION WHERE ZCONTACTJID = ? OR ZCONTACTJID = ?',
+      [jid, phoneJid ?? jid],
+    )) {
+      final pk = r['Z_PK'];
+      if (pk is int) ids.add(pk);
+    }
+    if (phoneJid != null && hasColumn('ZWACHATSESSION', 'ZCONTACTIDENTIFIER')) {
+      for (final r in db.select(
+        'SELECT Z_PK FROM ZWACHATSESSION WHERE ZCONTACTIDENTIFIER = ?',
+        [phoneJid],
+      )) {
+        final pk = r['Z_PK'];
+        if (pk is int) ids.add(pk);
+      }
+    }
+    for (final pk in ids) {
+      if (pk == keep) continue;
+      final n =
+          db.select(
+                'SELECT COUNT(*) c FROM ZWAMESSAGE WHERE ZCHATSESSION = ?',
+                [pk],
+              ).first['c']
+              as int;
+      if (n > 0) continue;
+      update('ZWACHATSESSION', pk, {'ZHIDDEN': 1, 'ZREMOVED': 1});
+    }
+  }
+
+  int? messagePk(int session, String stanza) {
+    if (!_cols['ZWAMESSAGE']!.contains('ZSTANZAID')) return null;
+    return db.select(
+          'SELECT Z_PK FROM ZWAMESSAGE WHERE ZCHATSESSION = ? AND ZSTANZAID = ? '
+          'LIMIT 1',
+          [session, stanza],
+        ).firstOrNull?['Z_PK']
+        as int?;
+  }
+
+  bool hasMedia(int messagePk) {
+    if (!hasColumn('ZWAMESSAGE', 'ZMEDIAITEM')) return false;
+    final item = db.select('SELECT ZMEDIAITEM FROM ZWAMESSAGE WHERE Z_PK = ?', [
+      messagePk,
+    ]).firstOrNull?['ZMEDIAITEM'];
+    return item != null;
+  }
+
+  String? mediaPath(int messagePk) {
+    if (!has('ZWAMEDIAITEM') || !hasColumn('ZWAMEDIAITEM', 'ZMEDIALOCALPATH')) {
+      return null;
+    }
+    return db.select(
+          'SELECT i.ZMEDIALOCALPATH p FROM ZWAMESSAGE m '
+          'JOIN ZWAMEDIAITEM i ON i.Z_PK = m.ZMEDIAITEM WHERE m.Z_PK = ?',
+          [messagePk],
+        ).firstOrNull?['p']
+        as String?;
   }
 
   Set<String> stanzaIds(int session) {

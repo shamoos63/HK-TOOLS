@@ -286,7 +286,7 @@ class _Progress extends StatelessWidget {
           trf(
             'Done: {0} messages in {1} chats moved, with {2} photos, videos, voice notes and documents and {4} calls{3}. When the iPhone has restarted, open WhatsApp and confirm your number if asked. If the chats don\'t appear, back up WhatsApp to iCloud on the iPhone (Settings → Chats → Chat Backup), reinstall WhatsApp and choose Restore Chat History.',
             [
-              r!.messagesAdded,
+              r!.messagesAdded > 0 ? r.messagesAdded : r.messagesSkipped,
               r.chatsCreated + r.chatsMerged,
               r.mediaFiles.length,
               r.mediaMissing > 0

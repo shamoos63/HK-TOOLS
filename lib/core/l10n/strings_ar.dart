@@ -1453,4 +1453,9 @@ const arabicStrings = <String, String>{
   'iOS {0}+': 'iOS {0}+',
   'Fits this device': 'يناسب هذا الجهاز',
   'Needs iOS {0}': 'يحتاج iOS {0}',
+  'Later': 'لاحقاً',
+  'Update now': 'حدّث الآن',
+  'HK Tools {0} is ready to install.': 'HK Tools {0} جاهز للتثبيت.',
+  'Downloading HK Tools {0}… {1}%': 'جارٍ تنزيل HK Tools {0}… {1}%',
+  'The update could not be installed ({0}).': 'تعذّر تثبيت التحديث ({0}).',
 };

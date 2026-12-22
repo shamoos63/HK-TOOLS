@@ -174,9 +174,11 @@ class WaTransferController extends Notifier<WaTransferState> {
     }
 
     log(
-      'merged: ${result.messagesAdded} messages, ${result.mediaFiles.length} '
-      'media files added to the backup, ${result.mediaMissing} media not '
-      'found in the media folder, ${result.callsAdded} calls',
+      'merged: ${result.messagesAdded} messages, '
+      '${result.messagesSkipped} already on the iPhone, '
+      '${result.mediaFiles.length} media files added to the backup, '
+      '${result.mediaMissing} media not found in the media folder, '
+      '${result.callsAdded} calls',
     );
     for (final f in result.mediaFiles.take(5)) {
       log('  media sample: ${f.relativePath}');

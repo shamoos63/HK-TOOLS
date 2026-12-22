@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../providers/app_update_provider.dart';
 import '../providers/device_providers.dart';
 import '../providers/download_providers.dart';
 import '../providers/repository_providers.dart';
@@ -18,6 +19,7 @@ import '../screens/setup/setup_assistant.dart';
 import '../widgets/hud_widgets.dart';
 import 'hud_header.dart';
 import 'sidebar.dart';
+import 'update_banner.dart';
 import 'window_chrome.dart';
 
 class AppShell extends ConsumerStatefulWidget {
@@ -35,9 +37,10 @@ class _AppShellState extends ConsumerState<AppShell> {
     super.initState();
     _searchFocus.addListener(() => setState(() {}));
     // Check for the external device tools once the first frame is up.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => runStartupToolCheck(context, ref),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      runStartupToolCheck(context, ref);
+      ref.read(appUpdateProvider.notifier).check();
+    });
   }
 
   @override
@@ -96,6 +99,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                           ),
                         ),
                       HudHeader(searchFocus: _searchFocus),
+                      const UpdateBanner(),
                       Expanded(
                         child: AnimatedSwitcher(
                           duration: Duration(milliseconds: 260),

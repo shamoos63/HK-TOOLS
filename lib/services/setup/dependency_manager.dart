@@ -134,7 +134,7 @@ abstract final class Downloads {
     'bb7b805bdcf3d0bc8c74ceb94569e6b3e8aa35bd492acdbb9d46bf46d9d4ff6b',
   );
 
-  /// GitHub repository ("owner/name") whose latest release carries
+  /// GitHub repository ("owner/name") whose device-tools release carries
   /// `hk-tools-windows-device-tools.zip`, built by
   /// `.github/workflows/windows-device-tools.yml` (idevicerestore,
   /// irecovery, ideviceinstaller + DLLs). Empty until that workflow has been
@@ -359,11 +359,14 @@ class DependencyManager {
       );
     }
     progress('Looking up the latest build…', null);
+    // App releases and device-tool releases share this repository, so the
+    // GitHub "latest" release is not always the device-tools zip.
     final res = await _client
         .get(
           Uri.https(
             'api.github.com',
-            '/repos/${Downloads.windowsExtrasRepo}/releases/latest',
+            '/repos/${Downloads.windowsExtrasRepo}/releases',
+            {'per_page': '100'},
           ),
         )
         .timeout(const Duration(seconds: 30));
@@ -382,16 +385,24 @@ class DependencyManager {
         'GitHub returned ${res.statusCode} for ${Downloads.windowsExtrasRepo}.',
       );
     }
-    final release = jsonDecode(res.body) as Map<String, dynamic>;
-    final asset = (release['assets'] as List)
-        .cast<Map<String, dynamic>>()
-        .where((a) => a['name'] == Downloads.windowsExtrasAsset)
-        .firstOrNull;
+    final releases = (jsonDecode(res.body) as List)
+        .cast<Map<String, dynamic>>();
+    Map<String, dynamic>? asset;
+    for (final release in releases) {
+      if (release['draft'] == true || release['prerelease'] == true) continue;
+      final match = (release['assets'] as List? ?? const [])
+          .cast<Map<String, dynamic>>()
+          .where((a) => a['name'] == Downloads.windowsExtrasAsset)
+          .firstOrNull;
+      if (match != null) {
+        asset = match;
+        break;
+      }
+    }
     final digest = '${asset?['digest'] ?? ''}';
     if (asset == null || !digest.startsWith('sha256:')) {
       throw DependencyInstallException(
-        'The latest release has no ${Downloads.windowsExtrasAsset} with a '
-        'SHA-256 digest.',
+        'No release has ${Downloads.windowsExtrasAsset} with a SHA-256 digest.',
       );
     }
     await downloadAndExtract(

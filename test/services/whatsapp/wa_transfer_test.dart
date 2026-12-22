@@ -643,6 +643,36 @@ void main() {
       expect(check.single.values.first, 'ok');
     });
 
+    test('a second move attaches photos the first move left as labels', () {
+      final dir = buildBackup();
+      final undoDir = p.join(tmp.path, 'undo');
+      WaBackupPatcher.transfer(
+        backupDir: dir,
+        archive: android,
+        undoDir: undoDir,
+      );
+      final before = WaBackupLocator.read(dir);
+      expect(before.messages.map((m) => m.text), contains('[📷 Photo]'));
+
+      final mediaRoot = p.join(tmp.path, 'android');
+      File(p.join(mediaRoot, 'Media', 'photo.jpg'))
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(List.generate(1234, (i) => i % 256));
+      final again = WaBackupPatcher.transfer(
+        backupDir: dir,
+        archive: android,
+        undoDir: p.join(tmp.path, 'undo2'),
+        mediaRoot: mediaRoot,
+      );
+      expect(again.messagesAdded, 0);
+      expect(again.mediaFiles, isNotEmpty);
+      final ios = WaBackupLocator.read(dir);
+      expect(
+        ios.messages.where((m) => m.kind == WaMediaKind.image),
+        isNotEmpty,
+      );
+    });
+
     test('a photo missing on the phone stays a labelled message', () {
       final dir = buildBackup();
       final r = WaBackupPatcher.transfer(
