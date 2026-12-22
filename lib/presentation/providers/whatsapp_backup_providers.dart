@@ -112,7 +112,13 @@ class WaBackupRestoreController extends Notifier<WaRestoreState> {
       return fail(friendlyError(e));
     }
 
-    // 2. Restore it (the iPhone restarts afterwards).
+    // 2. Restore it (the iPhone restarts afterwards). Only WhatsApp's files
+    //    are in the restore set, and the restore leaves everything else.
+    try {
+      WaBackupPatcher.ensureSafeRestoreSet(restoreDir);
+    } catch (e) {
+      return fail(friendlyError(e));
+    }
     state = const WaRestoreState(phase: WaRestorePhase.restoring);
     final job = ref.read(backupJobProvider.notifier);
     await job.run(
@@ -122,6 +128,7 @@ class WaBackupRestoreController extends Notifier<WaRestoreState> {
         outRoot,
         sourceUdid: p.basename(restoreDir),
         settings: false,
+        skipApps: true,
       ),
       restore: true,
     );

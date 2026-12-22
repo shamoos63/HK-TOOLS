@@ -1330,7 +1330,27 @@ const arabicStrings = <String, String>{
   'adb pull failed': 'فشل سحب adb',
   'Reading the media folders on the phone…':
       'جارٍ قراءة مجلدات الوسائط على الهاتف…',
+  'The WhatsApp restore set is missing its file list.':
+      'مجموعة استعادة واتساب تفتقد قائمة ملفاتها.',
+  'The restore was stopped because the backup contains data that is not WhatsApp ({0}). Nothing on the iPhone was changed.': 'أُوقفت الاستعادة لأن النسخة الاحتياطية تحتوي على بيانات ليست من واتساب ({0}). لم يتغيّر أي شيء على الآيفون.',
+  'The chat database failed its integrity check after the merge. Nothing was sent to the iPhone — please try again.': 'لم تجتز قاعدة بيانات المحادثات فحص السلامة بعد الدمج. لم يُرسل أي شيء إلى الآيفون — يُرجى المحاولة مرة أخرى.',
+  'The merged chats came out inconsistent. Nothing was sent to the iPhone — please try again.': 'نتجت المحادثات المدموجة غير متسقة. لم يُرسل أي شيء إلى الآيفون — يُرجى المحاولة مرة أخرى.',
   'Move the chats to an iPhone': 'نقل المحادثات إلى آيفون',
+  'Merging the chats': 'دمج المحادثات',
+  'Working…': 'جارٍ العمل…',
+  'Writing the Android chats into the backup on this computer. This runs offline and usually takes under a minute.': 'جارٍ كتابة محادثات أندرويد في النسخة الاحتياطية على هذا الكمبيوتر. يتم ذلك دون اتصال وعادةً يستغرق أقل من دقيقة.',
+  'Move the chats to:': 'نقل المحادثات إلى:',
+  'Move to {0}': 'نقل إلى {0}',
+  'Install {0} on the iPhone from the App Store.':
+      'ثبّت {0} على الآيفون من App Store.',
+  'Open {0} on the iPhone and register it with the same phone number, then send yourself one message.':
+      'افتح {0} على الآيفون وسجّل بنفس رقم الهاتف، ثم أرسل رسالة واحدة لنفسك.',
+  'Turn off Find My on the iPhone: Settings → your name → Find My → Find My iPhone.': 'أوقف تحديد الموقع على الآيفون: الإعدادات ← اسمك ← تحديد الموقع ← تحديد موقع iPhone.',
+  'Only {0}\'s data on the iPhone is replaced — your photos, apps and other settings are not touched. The iPhone restarts at the end, so keep it unlocked and connected until it finishes.': 'يُستبدل فقط بيانات {0} على الآيفون — صورك وتطبيقاتك وإعداداتك الأخرى لا تتأثر. يُعاد تشغيل الآيفون في النهاية، لذا أبقِه مفتوحاً وموصولاً حتى ينتهي.',
+  'Connect an iPhone with a USB cable and tap "Trust" on it. Its name then appears here.':
+      'وصّل آيفون بكابل USB واضغط "الوثوق" عليه. عندها يظهر اسمه هنا.',
+  'Reading the chats… the button turns on when they\'re ready.':
+      'جارٍ قراءة المحادثات… يُفعّل الزر عندما تصبح جاهزة.',
   'Choose what to copy': 'اختر ما تريد نسخه',
   'Clear all': 'إلغاء التحديد',
   'Images': 'الصور',

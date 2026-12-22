@@ -112,15 +112,61 @@ abstract final class WaIosWriter {
     WaMediaResolver? media,
   }) {
     final s = _Store(db);
+    final WaIosImportResult r;
     db.execute('BEGIN');
     try {
-      final r = _import(s, archive, media);
+      r = _import(s, archive, media);
       s.saveMax();
       db.execute('COMMIT');
-      return r;
     } catch (_) {
       db.execute('ROLLBACK');
       rethrow;
+    }
+    // A corrupt or inconsistent store makes WhatsApp show "trouble reading
+    // your chat history"; catch it here, before anything is sent to the phone.
+    _verify(db);
+    return r;
+  }
+
+  /// Fails if the merged store would not open cleanly in WhatsApp: a damaged
+  /// SQLite file, or a Core Data relationship pointing at a missing row.
+  static void _verify(Database db) {
+    final check = db.select('PRAGMA integrity_check');
+    final ok = check.length == 1 && check.first.values.first == 'ok';
+    if (!ok) {
+      throw WaParseException(
+        tr(
+          'The chat database failed its integrity check after the merge. Nothing was sent to the iPhone — please try again.',
+        ),
+      );
+    }
+    int dangling(String sql) {
+      try {
+        return db.select(sql).first['c'] as int;
+      } on SqliteException {
+        return 0; // The table or column isn't in this WhatsApp version.
+      }
+    }
+
+    final broken =
+        dangling(
+          'SELECT COUNT(*) c FROM ZWAMESSAGE WHERE ZCHATSESSION IS NOT NULL '
+          'AND ZCHATSESSION NOT IN (SELECT Z_PK FROM ZWACHATSESSION)',
+        ) +
+        dangling(
+          'SELECT COUNT(*) c FROM ZWAMESSAGE WHERE ZMEDIAITEM IS NOT NULL '
+          'AND ZMEDIAITEM NOT IN (SELECT Z_PK FROM ZWAMEDIAITEM)',
+        ) +
+        dangling(
+          'SELECT COUNT(*) c FROM ZWAMEDIAITEM WHERE ZMESSAGE IS NOT NULL '
+          'AND ZMESSAGE NOT IN (SELECT Z_PK FROM ZWAMESSAGE)',
+        );
+    if (broken > 0) {
+      throw WaParseException(
+        tr(
+          'The merged chats came out inconsistent. Nothing was sent to the iPhone — please try again.',
+        ),
+      );
     }
   }
 
@@ -566,6 +612,21 @@ class _Store {
         e.value,
         e.key,
       ]);
+    }
+    // Defensive: never leave an entity's Z_MAX below the largest key in its
+    // table. If WhatsApp then created a row it would reuse a primary key, which
+    // corrupts the Core Data store ("trouble reading your chat history").
+    for (final r in db.select('SELECT Z_NAME FROM Z_PRIMARYKEY')) {
+      final name = r['Z_NAME'] as String;
+      final table = 'Z${name.toUpperCase()}';
+      if (!has(table)) continue;
+      final maxPk =
+          db.select('SELECT MAX(Z_PK) AS m FROM "$table"').first['m'] as int?;
+      if (maxPk == null) continue;
+      db.execute(
+        'UPDATE Z_PRIMARYKEY SET Z_MAX = ? WHERE Z_NAME = ? AND Z_MAX < ?',
+        [maxPk, name, maxPk],
+      );
     }
   }
 }

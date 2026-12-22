@@ -184,6 +184,15 @@ class WaTransferController extends Notifier<WaTransferState> {
 
     // 3. Restore only WhatsApp's data to the iPhone (it restarts afterwards).
     //    Nothing else on the phone is replaced or removed.
+    try {
+      WaBackupPatcher.ensureSafeRestoreSet(p.join(restoreRoot, udid));
+    } catch (e) {
+      return fail(friendlyError(e));
+    }
+    log(
+      'restore options: preserve settings, skip app reinstall, '
+      'do not remove items missing from the backup, do not restore system files',
+    );
     state = WaTransferState(
       phase: WaTransferPhase.restoring,
       udid: udid,
@@ -196,6 +205,7 @@ class WaTransferController extends Notifier<WaTransferState> {
         restoreRoot,
         sourceUdid: udid,
         settings: false,
+        skipApps: true,
       ),
       restore: true,
     );

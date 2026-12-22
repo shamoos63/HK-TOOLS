@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart' as crypto;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hk_ipsw_manager/services/whatsapp/wa_backup_locator.dart';
@@ -52,6 +55,10 @@ void _createIosStore(String path) {
   ''');
   db.close();
 }
+
+/// Matches BackupContacts.fileId: sha1("<domain>-<relativePath>").
+String _fileId(String domain, String relativePath) =>
+    crypto.sha1.convert(utf8.encode('$domain-$relativePath')).toString();
 
 void main() {
   late Directory tmp;
@@ -415,6 +422,45 @@ void main() {
       },
     );
 
+    test('a restore set marked as a full backup is made partial', () {
+      final dir = buildBackup();
+      File(p.join(dir, 'Status.plist')).writeAsStringSync(
+        '<?xml version="1.0"?><plist version="1.0"><dict>'
+        '<key>IsFullBackup</key><true/>'
+        '<key>SnapshotState</key><string>finished</string>'
+        '</dict></plist>',
+      );
+      final set = WaBackupPatcher.buildRestoreSet(
+        backupDir: dir,
+        outRoot: p.join(tmp.path, 'restore'),
+      );
+      final status = File(p.join(set, 'Status.plist')).readAsStringSync();
+      expect(status, contains('<key>IsFullBackup</key>'));
+      expect(status, contains('<false/>'));
+      expect(status, isNot(contains('<true/>')));
+      expect(status, contains('finished'));
+    });
+
+    test('a restore set with anything other than WhatsApp is refused', () {
+      final dir = buildBackup();
+      final m = sqlite3.open(p.join(dir, 'Manifest.db'));
+      m.execute(
+        "INSERT INTO Files VALUES('dd00000000000000000000000000000000000005',"
+        "'HomeDomain','Library/Accounts/Accounts3.sqlite',1,NULL)",
+      );
+      m.close();
+      expect(
+        () => WaBackupPatcher.ensureSafeRestoreSet(dir),
+        throwsA(
+          isA<WaParseException>().having(
+            (e) => e.message,
+            'message',
+            contains('not WhatsApp'),
+          ),
+        ),
+      );
+    });
+
     test('call history goes into the backup too', () {
       final dir = buildBackup();
       const callId = '1b432994e9000000000000000000000000000000';
@@ -478,6 +524,51 @@ void main() {
         'X1',
       );
       check.close();
+    });
+
+    test('clears a stale write-ahead log left by the fresh install', () {
+      final dir = buildBackup();
+      // The fresh install's -wal exists on the phone but the backup never
+      // recorded it (buildBackup lists no -shm; that is the stale case).
+      const shmRel = 'ChatStorage.sqlite-shm';
+      const domain = 'AppDomainGroup-group.net.whatsapp.WhatsApp.shared';
+      final computed = _fileId(domain, shmRel);
+
+      WaBackupPatcher.transfer(
+        backupDir: dir,
+        archive: android,
+        undoDir: p.join(tmp.path, 'undo'),
+      );
+
+      final m = sqlite3.open(p.join(dir, 'Manifest.db'));
+      final row = m.select(
+        'SELECT fileID FROM Files WHERE domain = ? AND relativePath = ?',
+        [domain, shmRel],
+      ).firstOrNull;
+      m.close();
+      expect(
+        row,
+        isNotNull,
+        reason: 'stale -shm should be added to the backup',
+      );
+      expect(row!['fileID'], computed);
+      final blob = File(p.join(dir, computed.substring(0, 2), computed));
+      expect(blob.existsSync(), isTrue);
+      expect(blob.lengthSync(), 0, reason: 'the cleared log is empty');
+    });
+
+    test('the merged database passes an integrity check', () {
+      final dir = buildBackup();
+      WaBackupPatcher.transfer(
+        backupDir: dir,
+        archive: android,
+        undoDir: p.join(tmp.path, 'undo'),
+      );
+      const id = '7c7fba66680ef796b916b067077cc246adacf01d';
+      final db = sqlite3.open(p.join(dir, '7c', id), mode: OpenMode.readOnly);
+      final check = db.select('PRAGMA integrity_check');
+      db.close();
+      expect(check.single.values.first, 'ok');
     });
 
     test('a photo missing on the phone stays a labelled message', () {

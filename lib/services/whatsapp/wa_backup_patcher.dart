@@ -11,6 +11,7 @@ import 'wa_ios_calls.dart';
 import 'wa_ios_writer.dart';
 import 'wa_parser.dart';
 import '../../core/l10n/l10n.dart';
+import '../../core/utils/plist.dart';
 
 /// Puts Android WhatsApp chats into a local, unencrypted iPhone backup, ready
 /// to be restored to the iPhone.
@@ -103,6 +104,11 @@ abstract final class WaBackupPatcher {
             ..writeAsBytesSync(bytes, flush: true);
           _setSize(manifest, c.fileId, bytes.length);
         }
+        // The fresh install may have left a -wal/-shm on the iPhone that the
+        // backup never recorded. If those survive the restore, SQLite pairs
+        // the new database with that old log and the store opens corrupt. Put
+        // empty ones in the backup so the restore overwrites them.
+        _clearStaleWal(backupDir, manifest, match, companions, undoDir);
         if (result.mediaFiles.isNotEmpty) {
           _addMedia(backupDir, manifest, match, result.mediaFiles, undoDir);
         }
@@ -169,8 +175,97 @@ abstract final class WaBackupPatcher {
     } finally {
       db.close();
     }
+    ensureSafeRestoreSet(dest.path);
     return dest.path;
   }
+
+  /// Refuses a restore set that contains anything other than WhatsApp, and
+  /// marks it as a partial backup. A full-backup flag, or files from
+  /// HomeDomain / the keychain / the photo library, can make iOS treat the
+  /// restore as a device restore: apps get offloaded and the Apple Account
+  /// can be signed out. WhatsApp restores must only overlay WhatsApp's data.
+  static void ensureSafeRestoreSet(String backupDir) {
+    final manifestPath = p.join(backupDir, 'Manifest.db');
+    if (!File(manifestPath).existsSync()) {
+      throw WaParseException(
+        tr('The WhatsApp restore set is missing its file list.'),
+      );
+    }
+    final db = sqlite3.open(manifestPath, mode: OpenMode.readOnly);
+    try {
+      final foreign = <String>[];
+      for (final row in db.select('SELECT DISTINCT domain FROM Files')) {
+        final domain = (row['domain'] as String?) ?? '';
+        if (!domain.toLowerCase().contains('whatsapp')) {
+          foreign.add(domain.isEmpty ? '(no domain)' : domain);
+        }
+      }
+      if (foreign.isNotEmpty) {
+        throw WaParseException(
+          trf(
+            'The restore was stopped because the backup contains data that is not WhatsApp ({0}). Nothing on the iPhone was changed.',
+            [foreign.take(6).join(', ')],
+          ),
+        );
+      }
+    } finally {
+      db.close();
+    }
+    _markPartialBackup(backupDir);
+  }
+
+  /// Sets `IsFullBackup` to false so iOS overlays the files instead of
+  /// treating the restore as a full device restore.
+  static void _markPartialBackup(String backupDir) {
+    final file = File(p.join(backupDir, 'Status.plist'));
+    if (!file.existsSync()) return;
+    final Object? parsed;
+    try {
+      parsed = parsePlistBytes(file.readAsBytesSync());
+    } on Object {
+      return;
+    }
+    if (parsed is! Map) return;
+    if (parsed['IsFullBackup'] != true) return;
+    final values = <String, Object?>{
+      for (final e in parsed.entries) '${e.key}': e.value,
+      'IsFullBackup': false,
+    };
+    file.writeAsStringSync(_statusPlistXml(values));
+  }
+
+  static String _statusPlistXml(Map<String, Object?> values) {
+    final body = StringBuffer();
+    for (final e in values.entries) {
+      body.writeln('    <key>${_xml(e.key)}</key>');
+      body.writeln('    ${_plistValue(e.value)}');
+    }
+    return '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
+        '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+        '<plist version="1.0">\n  <dict>\n$body  </dict>\n</plist>\n';
+  }
+
+  static String _plistValue(Object? value) => switch (value) {
+    true => '<true/>',
+    false => '<false/>',
+    int v => '<integer>$v</integer>',
+    double v => '<real>$v</real>',
+    DateTime v => '<date>${_plistDate(v)}</date>',
+    _ => '<string>${_xml('$value')}</string>',
+  };
+
+  static String _plistDate(DateTime value) {
+    final d = value.toUtc();
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${d.year}-${two(d.month)}-${two(d.day)}T'
+        '${two(d.hour)}:${two(d.minute)}:${two(d.second)}Z';
+  }
+
+  static String _xml(String value) => value
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;');
 
   /// Puts back the backup's original WhatsApp database and `Manifest.db`.
   static bool undo({required String backupDir, required String undoDir}) {
@@ -327,6 +422,49 @@ abstract final class WaBackupPatcher {
       rethrow;
     } finally {
       added.writeAsStringSync(addedIds.toString(), mode: FileMode.append);
+    }
+  }
+
+  /// Writes an empty `-wal` and `-shm` for the database into the backup (and
+  /// `Manifest.db`) when they aren't already recorded, so a restore clears any
+  /// stale log left on the iPhone. Records the new file IDs for [undo].
+  static void _clearStaleWal(
+    String backupDir,
+    Database manifest,
+    WaBackupMatch match,
+    List<_BackupFile> companions,
+    String undoDir,
+  ) {
+    final mainId = p.basename(match.dbFilePath);
+    final row = manifest.select(
+      'SELECT relativePath, file FROM Files WHERE fileID = ?',
+      [mainId],
+    ).firstOrNull;
+    final mainRel = row?['relativePath'] as String?;
+    final template = row?['file'];
+    if (mainRel == null || template is! Uint8List) return;
+
+    final addedIds = StringBuffer();
+    for (final suffix in const ['-wal', '-shm']) {
+      // Already handled by the companions write-back loop.
+      if (companions.any((c) => c.suffix == suffix)) continue;
+      final rel = '$mainRel$suffix';
+      final id = BackupContacts.fileId(match.domain, rel);
+      final blob = File(p.join(backupDir, id.substring(0, 2), id))
+        ..parent.createSync(recursive: true)
+        ..writeAsBytesSync(const [], flush: true);
+      if (blob.path.isNotEmpty) addedIds.writeln(id);
+      manifest.execute('INSERT OR REPLACE INTO Files VALUES (?, ?, ?, 1, ?)', [
+        id,
+        match.domain,
+        rel,
+        bplistFileRecord(template, relativePath: rel, size: 0),
+      ]);
+    }
+    if (addedIds.isNotEmpty) {
+      File(p.join(undoDir, _addedList))
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(addedIds.toString(), mode: FileMode.append);
     }
   }
 

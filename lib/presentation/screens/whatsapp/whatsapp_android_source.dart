@@ -11,7 +11,6 @@ import '../../../core/utils/byte_format.dart';
 import '../../../services/whatsapp/wa_android.dart';
 import '../../providers/android_device_providers.dart';
 import '../../providers/whatsapp_android_providers.dart';
-import '../../providers/whatsapp_providers.dart';
 import '../../providers/whatsapp_transfer_providers.dart';
 import '../../widgets/hud_widgets.dart';
 import 'whatsapp_transfer_card.dart';
@@ -914,9 +913,10 @@ class _StepsState extends ConsumerState<_Steps> {
     final app = tr(flow.flavor.label);
     final pulled =
         flow.step == WaAndroidStep.done || flow.step == WaAndroidStep.pulling;
-    final archiveReady =
-        flow.step == WaAndroidStep.done &&
-        ref.watch(waArchiveProvider).value != null;
+    // Expand the "move to iPhone" step as soon as the backup is on this
+    // computer, so the start button is visible; it stays disabled until the
+    // chats finish decrypting.
+    final copiedToComputer = flow.step == WaAndroidStep.done;
     final moved = ref.watch(waTransferProvider).phase == WaTransferPhase.done;
 
     return Column(
@@ -1113,7 +1113,7 @@ class _StepsState extends ConsumerState<_Steps> {
           title: tr('Move the chats to the iPhone'),
           state: moved
               ? _State.done
-              : archiveReady
+              : copiedToComputer
               ? _State.active
               : _State.pending,
           child: const WaTransferCard(),

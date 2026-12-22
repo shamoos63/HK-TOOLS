@@ -586,6 +586,7 @@ class DeviceService {
     bool system = false,
     bool settings = true,
     bool reboot = true,
+    bool skipApps = false,
     String? password,
   }) => tools.start(DeviceTool.idevicebackup2, [
     ..._target(d),
@@ -595,6 +596,11 @@ class DeviceService {
     if (system) '--system',
     if (settings) '--settings',
     if (!reboot) '--no-reboot',
+    // Without this, idevicebackup2 writes RestoreApplications.plist from the
+    // backup's app list. After the reboot iOS offloads every listed app and
+    // makes the user download them again — even when the backup only holds
+    // WhatsApp. A WhatsApp restore must leave the other apps alone.
+    if (skipApps) '--skip-apps',
     directory,
   ], environment: password == null ? null : {'BACKUP_PASSWORD': password});
 
