@@ -74,6 +74,20 @@ void main() {
     expect(f.needsErase, isTrue);
   });
 
+  test('a full-storage update failure points at Full storage recovery', () {
+    final f = RestoreInsight.explain([
+      _e(
+        'Transfer: Failed preallocation due to space. No hope in this succeeding, bailing.',
+      ),
+      _e(
+        'CHECKPOINT FAILURE:(FAILURE:100) install_splat [0]D(failed to install splat)',
+      ),
+    ]);
+    expect(f.title, 'The iPhone ran out of space during the update');
+    expect(f.suggestFullStorageRecovery, isTrue);
+    expect(f.needsErase, isFalse);
+  });
+
   test('Yonkers ticket failure points at the restore tools', () {
     final f = RestoreInsight.explain([
       _e('Unable to fetch Yonkers ticket'),

@@ -90,6 +90,11 @@ detected too and can be flashed directly.
   download the latest signed one.
 - **Update** keeps data; **Erase and restore** is required for downgrades and DFU and
   asks you to type `ERASE`.
+- **Full storage recovery** is a separate section on the Firmware tab. Use it when an
+  update failed with `Failed preallocation due to space` and the iPhone is stuck in
+  Recovery. It finishes a signed update without erasing, by declaring a larger system
+  size so the phone runs its low-space cleanup. The section explains when it applies
+  and the steps. Do not use Erase for this failure if you need the data on the phone.
 - One progress bar for the whole restore, the current step in plain words, and a step
   checklist. The raw `idevicerestore` output is under **Show technical details**.
 - **Clear errors:** common failures are explained with what to try (Apple not signing
@@ -170,6 +175,11 @@ brew install libtatsu libzip openssl@3 autoconf automake libtool pkgconf
 git clone https://github.com/libimobiledevice/idevicerestore
 cd idevicerestore && ./autogen.sh && make && sudo make install
 ```
+
+`patches/idevicerestore-cryptex-size.patch` can be applied before that build.
+The patch is used only when HK Tools sets `IDEVICERESTORE_CRYPTEX_SIZE_MIB`.
+With an unpatched `idevicerestore`, full-storage recovery writes the same size
+into a working copy of the IPSW and leaves the repository file unchanged.
 
 pymobiledevice3 (activation, Skip Setup, factory reset, app icons) is installed by the
 setup assistant with [uv](https://github.com/astral-sh/uv), using its own Python.

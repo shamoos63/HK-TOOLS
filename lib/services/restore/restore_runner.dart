@@ -13,6 +13,8 @@ class RestoreRequest {
     required this.erase,
     required this.cacheDirectory,
     this.logFile,
+    this.cryptexSizeMib,
+    this.fullStorageRecovery = false,
   });
 
   final String ipswPath;
@@ -25,6 +27,14 @@ class RestoreRequest {
   /// it makes a retry of the same IPSW much faster.
   final String cacheDirectory;
   final String? logFile;
+
+  /// When set, a patched idevicerestore declares this system-image size
+  /// so a nearly full iPhone runs its low-space cleanup. Never combined
+  /// with [erase].
+  final int? cryptexSizeMib;
+
+  /// Recovery of an iPhone stuck after a full-storage update.
+  final bool fullStorageRecovery;
 }
 
 /// Drives `idevicerestore` and turns its output into [RestoreEvent]s.
@@ -74,8 +84,22 @@ class RestoreRunner {
     final args = buildArgs(request);
     yield RestoreLogEvent('\$ idevicerestore ${args.join(' ')}');
 
-    final process = await tools.start(DeviceTool.idevicerestore, args);
+    final process = await tools.start(
+      DeviceTool.idevicerestore,
+      args,
+      environment: request.cryptexSizeMib == null
+          ? null
+          : {
+              ...Platform.environment,
+              'IDEVICERESTORE_CRYPTEX_SIZE_MIB': '${request.cryptexSizeMib}',
+            },
+    );
     _process = process;
+    if (request.cryptexSizeMib != null) {
+      yield RestoreLogEvent(
+        'Declaring Cryptex1,SystemOSSize as ${request.cryptexSizeMib} MiB',
+      );
+    }
     // DONE / RESTORE FAILED decide the outcome; the exit code is the fallback.
     // The result is emitted only after the process exits, because stderr can
     // still deliver lines after DONE.

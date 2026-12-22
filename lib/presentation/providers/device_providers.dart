@@ -11,6 +11,7 @@ import '../../services/device/device_image_service.dart';
 import '../../services/device/device_parsers.dart';
 import '../../services/device/device_service.dart';
 import '../../services/device/device_toolchain.dart';
+import '../../services/restore/full_storage_recovery.dart';
 import '../../services/restore/restore_insight.dart';
 import '../../services/restore/restore_runner.dart';
 import 'core_providers.dart';
@@ -220,6 +221,11 @@ final deviceTabProvider =
     NotifierProvider<ValueController<DeviceTab>, DeviceTab>(
       () => ValueController(DeviceTab.overview),
     );
+
+/// Set when a restore failure should open Full storage recovery.
+final fullStorageFocusProvider = NotifierProvider<ValueController<bool>, bool>(
+  () => ValueController(false),
+);
 
 ConnectedDevice _require(Ref ref, String id) =>
     ref.read(devicesProvider).byId(id) ??
@@ -573,11 +579,22 @@ class RestoreController extends Notifier<RestoreState> {
       status: JobStatus.running,
       request: request,
       startedAt: DateTime.now(),
+      activity: request.fullStorageRecovery
+          ? 'Preparing the full-storage recovery…'
+          : null,
     );
     final log = <RestoreLogEvent>[];
     var success = false;
     try {
-      await for (final e in runner.run(request)) {
+      final run = request.fullStorageRecovery
+          ? await _prepareFullStorage(request)
+          : request;
+      if (run.ipswPath != request.ipswPath) {
+        state = state.copyWith(
+          activity: 'Starting the update without erasing…',
+        );
+      }
+      await for (final e in runner.run(run)) {
         switch (e) {
           case RestoreProgressEvent(:final step, :final fraction):
             state = state.copyWith(
@@ -706,6 +723,48 @@ class RestoreController extends Notifier<RestoreState> {
     _runner?.abort();
   }
 
+  /// Uses the patched tool when it is installed. Otherwise writes the larger
+  /// declared size into a working copy of the IPSW, which is what an
+  /// unpatched idevicerestore sends to the phone.
+  Future<RestoreRequest> _prepareFullStorage(RestoreRequest request) async {
+    final declared = request.cryptexSizeMib;
+    if (declared == null || request.erase) {
+      throw StateError(
+        'Full-storage recovery needs a declared size and no erase.',
+      );
+    }
+    final tools = ref.read(deviceToolchainProvider);
+    final exe = tools.resolve(DeviceTool.idevicerestore);
+    final patched =
+        exe != null && await FullStorageRecovery.toolSupportsOverride(exe);
+    if (patched) return request;
+
+    final deviceClass =
+        request.device.info?.hardwareModel ??
+        request.device.recoveryInfo['MODEL'];
+    final copy = p.join(
+      request.cacheDirectory,
+      'full_storage',
+      '$declared',
+      p.basename(request.ipswPath),
+    );
+    await FullStorageRecovery.prepareIpswCopy(
+      ipswPath: request.ipswPath,
+      destination: copy,
+      declaredMib: declared,
+      deviceClass: deviceClass,
+    );
+    return RestoreRequest(
+      ipswPath: copy,
+      device: request.device,
+      erase: false,
+      cacheDirectory: request.cacheDirectory,
+      logFile: request.logFile,
+      cryptexSizeMib: declared,
+      fullStorageRecovery: true,
+    );
+  }
+
   /// Runs the last restore again (same IPSW, device and mode).
   /// [erase] overrides the last restore's choice (e.g. a failed update that
   /// now needs an erase).
@@ -718,9 +777,20 @@ class RestoreController extends Notifier<RestoreState> {
       RestoreRequest(
         ipswPath: last.ipswPath,
         device: last.device,
-        erase: erase ?? last.erase,
+        // Full-storage recovery must stay an update. An erase would wipe
+        // the data this path is meant to keep.
+        erase: last.fullStorageRecovery ? false : (erase ?? last.erase),
         cacheDirectory: last.cacheDirectory,
         logFile: newLogFile(),
+        cryptexSizeMib:
+            last.fullStorageRecovery &&
+                last.cryptexSizeMib != null &&
+                FullStorageRecovery.isFullStorageFailure(
+                  state.log.map((e) => e.line).join('\n'),
+                )
+            ? last.cryptexSizeMib! + 200
+            : last.cryptexSizeMib,
+        fullStorageRecovery: last.fullStorageRecovery,
       ),
     );
   }

@@ -164,6 +164,7 @@ abstract final class RestoreInsight {
           tips: rule.tips,
           detail: lastError,
           needsErase: rule.needsErase,
+          suggestFullStorageRecovery: rule.suggestFullStorageRecovery,
         );
       }
     }
@@ -238,6 +239,20 @@ abstract final class RestoreInsight {
         'Pick a firmware marked "Signed" in the IPSW Library.',
         'Check the internet connection and that nothing blocks gs.apple.com.',
       ],
+    ),
+    _Rule(
+      ['failed preallocation due to space', 'failed to install splat'],
+      'The iPhone ran out of space during the update',
+      'The update deleted the old system, then could not reserve room for '
+          'the new one because the iPhone was nearly full. The phone is in '
+          'Recovery mode. A normal retry fails the same way. Use Full storage '
+          'recovery on the Firmware tab: it finishes the update without erasing.',
+      [
+        'Leave the iPhone in Recovery mode and keep it connected.',
+        'Open Firmware › Full storage recovery and use the same or a newer signed IPSW.',
+        'Do not choose Erase and restore unless you accept losing the data on the phone.',
+      ],
+      suggestFullStorageRecovery: true,
     ),
     _Rule(
       [
@@ -355,6 +370,7 @@ class _Rule {
     this.message,
     this.tips, {
     this.needsErase = false,
+    this.suggestFullStorageRecovery = false,
   });
 
   final List<String> needles;
@@ -362,6 +378,7 @@ class _Rule {
   final String message;
   final List<String> tips;
   final bool needsErase;
+  final bool suggestFullStorageRecovery;
 }
 
 /// Why a restore failed, in plain words.
@@ -372,6 +389,7 @@ class RestoreFailure {
     required this.tips,
     this.detail,
     this.needsErase = false,
+    this.suggestFullStorageRecovery = false,
   });
 
   final String title;
@@ -379,6 +397,10 @@ class RestoreFailure {
 
   /// Only an erase restore can work now ("Try again with erase").
   final bool needsErase;
+
+  /// The phone is stuck after a full-storage update. Point the user at
+  /// Firmware › Full storage recovery.
+  final bool suggestFullStorageRecovery;
 
   /// Things to try, most likely fix first.
   final List<String> tips;

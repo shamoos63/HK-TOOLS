@@ -1,0 +1,8 @@
+The patch in this directory modifies idevicerestore
+(https://github.com/libimobiledevice/idevicerestore).
+
+It is the Cryptex1,SystemOSSize override from
+https://github.com/3SENN/iphone-stuck-in-recovery-full-storage
+and is licensed under the GNU Lesser General Public License, version 2.1
+or (at your option) any later version (LGPL-2.1-or-later), the same
+license as idevicerestore.

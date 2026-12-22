@@ -142,7 +142,11 @@ class _ProgressCard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      req.erase ? tr('Erase and restore') : tr('Update'),
+                      req.fullStorageRecovery
+                          ? tr('Full storage recovery')
+                          : req.erase
+                          ? tr('Erase and restore')
+                          : tr('Update'),
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
@@ -277,6 +281,25 @@ class _ProgressCard extends ConsumerWidget {
                 if (state.status == JobStatus.failed) ...[
                   const SizedBox(width: 8),
                   if (!req.erase &&
+                      !req.fullStorageRecovery &&
+                      RestoreInsight.explain(
+                        state.log,
+                        aborted: state.aborted,
+                      ).suggestFullStorageRecovery)
+                    NeonButton(
+                      label: tr('Open Full storage recovery'),
+                      icon: Icons.sd_storage_rounded,
+                      compact: true,
+                      onPressed: () {
+                        ref
+                            .read(deviceTabProvider.notifier)
+                            .set(DeviceTab.restore);
+                        ref.read(fullStorageFocusProvider.notifier).set(true);
+                        ctl.reset();
+                      },
+                    )
+                  else if (!req.erase &&
+                      !req.fullStorageRecovery &&
                       RestoreInsight.explain(
                         state.log,
                         aborted: state.aborted,
@@ -331,14 +354,14 @@ class _ProgressCard extends ConsumerWidget {
   }
 }
 
-class _FailureCard extends StatelessWidget {
+class _FailureCard extends ConsumerWidget {
   const _FailureCard({required this.state, required this.failure});
 
   final RestoreState state;
   final RestoreFailure failure;
 
   @override
-  Widget build(BuildContext context) => GlassPanel(
+  Widget build(BuildContext context, WidgetRef ref) => GlassPanel(
     tint: HudColors.danger,
     borderColor: HudColors.danger.withValues(alpha: 0.35),
     padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
@@ -407,6 +430,34 @@ class _FailureCard extends StatelessWidget {
           SelectableText(
             trf('Reported by the restore tool: {0}', [failure.detail]),
             style: TextStyle(fontSize: 12, color: HudColors.textMuted),
+          ),
+        ],
+        if (failure.suggestFullStorageRecovery &&
+            state.request?.fullStorageRecovery != true) ...[
+          const SizedBox(height: 16),
+          Text(
+            tr(
+              'Open the Firmware tab, then Full storage recovery. That section finishes this update without erasing the iPhone.',
+            ),
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              color: HudColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: NeonButton(
+              label: tr('Open Full storage recovery'),
+              icon: Icons.sd_storage_rounded,
+              compact: true,
+              onPressed: () {
+                ref.read(deviceTabProvider.notifier).set(DeviceTab.restore);
+                ref.read(fullStorageFocusProvider.notifier).set(true);
+                ref.read(restoreProvider.notifier).reset();
+              },
+            ),
           ),
         ],
       ],

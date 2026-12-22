@@ -22,6 +22,7 @@ import '../../providers/ui_providers.dart';
 import '../../widgets/download_feedback.dart';
 import '../../widgets/hud_widgets.dart';
 import 'device_widgets.dart';
+import 'restore_full_storage_card.dart';
 import 'restore_progress.dart';
 import '../../../core/l10n/l10n.dart';
 
@@ -81,6 +82,7 @@ class _SetupState extends ConsumerState<_Setup> {
   String? _selected;
   bool _erase = false;
   _Candidate? _custom;
+  final _recoveryKey = GlobalKey();
 
   ConnectedDevice get d => widget.device;
   String? get productType => d.productType ?? d.info?.productType;
@@ -131,6 +133,18 @@ class _SetupState extends ConsumerState<_Setup> {
         CatalogIndex.compareVersions(selected.version, current) < 0;
     final updateAllowed = d.mode.isBooted || d.mode == DeviceMode.recovery;
     final erase = _erase || !updateAllowed || downgrade;
+    if (ref.watch(fullStorageFocusProvider)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _recoveryKey.currentContext;
+        if (target == null || !mounted) return;
+        Scrollable.ensureVisible(
+          target,
+          duration: const Duration(milliseconds: 280),
+          alignment: 0.05,
+        );
+        ref.read(fullStorageFocusProvider.notifier).set(false);
+      });
+    }
 
     return ListView(
       children: [
@@ -217,6 +231,15 @@ class _SetupState extends ConsumerState<_Setup> {
                 ),
             ],
           ),
+        ),
+        const SizedBox(height: 14),
+        FullStorageRecoveryCard(
+          key: _recoveryKey,
+          device: d,
+          ipswPath: selected?.path,
+          ipswVersion: selected?.version,
+          signed: selected?.signed,
+          downgrade: downgrade,
         ),
         const SizedBox(height: 14),
         _Checklist(device: d, erase: erase),

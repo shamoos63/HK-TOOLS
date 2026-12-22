@@ -22,6 +22,8 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
+      - uses: actions/checkout@v4
+
       - uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
@@ -45,6 +47,11 @@ jobs:
             echo "::group::$repo"
             git clone --depth 1 "https://github.com/libimobiledevice/$repo"
             pushd "$repo"
+            # Lets a data-preserving update declare a larger system size, so a
+            # nearly full iPhone can finish the update without being erased.
+            if [ "$repo" = idevicerestore ]; then
+              git apply "$GITHUB_WORKSPACE/patches/idevicerestore-cryptex-size.patch"
+            fi
             ./autogen.sh --prefix=/mingw64 --without-cython
             make -j"$(nproc)"
             make install
@@ -82,7 +89,6 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          # No checkout in this job, so tell gh which repository to publish to.
           GH_REPO: ${{ github.repository }}
         run: |
           TAG="device-tools-$(date +%Y%m%d)-${GITHUB_RUN_NUMBER}"
