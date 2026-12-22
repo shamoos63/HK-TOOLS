@@ -1458,4 +1458,9 @@ const arabicStrings = <String, String>{
   'HK Tools {0} is ready to install.': 'HK Tools {0} جاهز للتثبيت.',
   'Downloading HK Tools {0}… {1}%': 'جارٍ تنزيل HK Tools {0}… {1}%',
   'The update could not be installed ({0}).': 'تعذّر تثبيت التحديث ({0}).',
+  'Check for update': 'التحقق من وجود تحديث',
+  'View release': 'عرض الإصدار',
+  "You're up to date.": 'أنت تستخدم أحدث إصدار.',
+  'No published update was found.': 'لم يُعثر على تحديث منشور.',
+  'Could not check for updates.': 'تعذّر التحقق من التحديثات.',
 };

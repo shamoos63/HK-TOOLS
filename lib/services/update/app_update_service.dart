@@ -27,6 +27,11 @@ class AppRelease {
 /// Commit this build was made from. Empty for a local build.
 const appCommit = String.fromEnvironment('HK_APP_COMMIT');
 
+/// Published Windows builds.
+final appReleasesPage = Uri.parse(
+  'https://github.com/shamoos63/HK-TOOLS/releases',
+);
+
 /// Looks up the newest Windows release and installs it over this copy.
 class AppUpdateService {
   AppUpdateService({http.Client? client, this.repo = 'shamoos63/HK-TOOLS'})
@@ -64,7 +69,9 @@ class AppUpdateService {
           },
         )
         .timeout(const Duration(seconds: 20));
-    if (res.statusCode != 200) return null;
+    if (res.statusCode != 200) {
+      throw HttpException('GitHub returned ${res.statusCode}.');
+    }
     final releases = (jsonDecode(res.body) as List)
         .cast<Map<String, dynamic>>();
     for (final release in releases) {

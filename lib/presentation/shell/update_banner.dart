@@ -1,8 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/branding.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/hud_theme.dart';
+import '../../services/update/app_update_service.dart';
 import '../providers/app_update_provider.dart';
 import '../widgets/hud_widgets.dart';
 
@@ -49,12 +53,21 @@ class UpdateBanner extends ConsumerWidget {
                 child: Text(tr('Later')),
               ),
               const SizedBox(width: 4),
-              NeonButton(
-                label: tr('Update now'),
-                icon: Icons.download_rounded,
-                compact: true,
-                onPressed: () => ref.read(appUpdateProvider.notifier).install(),
-              ),
+              if (Platform.isWindows)
+                NeonButton(
+                  label: tr('Update now'),
+                  icon: Icons.download_rounded,
+                  compact: true,
+                  onPressed: () =>
+                      ref.read(appUpdateProvider.notifier).install(),
+                )
+              else
+                NeonButton(
+                  label: tr('View release'),
+                  icon: Icons.open_in_new_rounded,
+                  compact: true,
+                  onPressed: () => Branding.open(appReleasesPage),
+                ),
             ],
           ],
         ),

@@ -3,9 +3,10 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/branding.dart';
 import '../../services/update/app_update_service.dart';
 
-enum AppUpdatePhase { idle, available, downloading, failed }
+enum AppUpdatePhase { idle, checking, available, downloading, failed }
 
 class AppUpdateState {
   const AppUpdateState({
@@ -13,6 +14,7 @@ class AppUpdateState {
     this.release,
     this.progress,
     this.error,
+    this.notice,
     this.dismissed = false,
   });
 
@@ -20,6 +22,9 @@ class AppUpdateState {
   final AppRelease? release;
   final double? progress;
   final String? error;
+
+  /// English source text shown under the sidebar check button.
+  final String? notice;
   final bool dismissed;
 
   bool get visible =>
@@ -30,12 +35,14 @@ class AppUpdateState {
     AppRelease? release,
     double? Function()? progress,
     String? Function()? error,
+    String? Function()? notice,
     bool? dismissed,
   }) => AppUpdateState(
     phase: phase ?? this.phase,
     release: release ?? this.release,
     progress: progress != null ? progress() : this.progress,
     error: error != null ? error() : this.error,
+    notice: notice != null ? notice() : this.notice,
     dismissed: dismissed ?? this.dismissed,
   );
 }
@@ -52,18 +59,49 @@ class AppUpdateController extends Notifier<AppUpdateState> {
   @override
   AppUpdateState build() => const AppUpdateState();
 
-  /// Checks GitHub for a newer Windows release. Failures stay quiet.
-  Future<void> check() async {
-    if (kIsWeb || kDebugMode || !Platform.isWindows) return;
-    if (state.phase == AppUpdatePhase.downloading) return;
+  /// Checks GitHub for a newer Windows release.
+  ///
+  /// The startup check stays quiet and runs only in a Windows release build.
+  /// [manual] is the sidebar button: it runs everywhere and reports the result.
+  Future<void> check({bool manual = false}) async {
+    if (kIsWeb) return;
+    if (!manual && (kDebugMode || !Platform.isWindows)) return;
+    if (state.phase == AppUpdatePhase.downloading ||
+        state.phase == AppUpdatePhase.checking) {
+      return;
+    }
+    if (manual) {
+      state = const AppUpdateState(phase: AppUpdatePhase.checking);
+    }
     try {
-      final release = await ref
-          .read(appUpdateServiceProvider)
-          .availableUpdate();
-      if (release == null) return;
-      state = AppUpdateState(phase: AppUpdatePhase.available, release: release);
+      final release = await ref.read(appUpdateServiceProvider).latestRelease();
+      final newer =
+          release != null &&
+          AppUpdateService.isNewer(
+            release,
+            currentVersion: Branding.version,
+            currentCommit: appCommit,
+          );
+      if (newer) {
+        state = AppUpdateState(
+          phase: AppUpdatePhase.available,
+          release: release,
+        );
+        return;
+      }
+      if (!manual) return;
+      state = AppUpdateState(
+        notice: release == null
+            ? 'No published update was found.'
+            : "You're up to date.",
+      );
     } on Object {
-      // A missed check is not worth interrupting startup.
+      // A missed startup check is not worth interrupting launch.
+      if (!manual) return;
+      state = const AppUpdateState(
+        phase: AppUpdatePhase.failed,
+        notice: 'Could not check for updates.',
+      );
     }
   }
 

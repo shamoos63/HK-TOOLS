@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/branding.dart';
 import '../../core/theme/hud_theme.dart';
 import '../../domain/entities/download_task.dart';
+import '../providers/app_update_provider.dart';
 import '../providers/catalog_providers.dart';
 import '../providers/device_providers.dart';
 import '../providers/download_providers.dart';
@@ -81,6 +82,7 @@ class Sidebar extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
           const _CatalogStatus(),
+          const _UpdateCheck(),
           const _Credit(),
         ],
       ),
@@ -129,6 +131,93 @@ class _Logo extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Manual update check, pinned above the author credit.
+class _UpdateCheck extends ConsumerWidget {
+  const _UpdateCheck();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final update = ref.watch(appUpdateProvider);
+    final busy =
+        update.phase == AppUpdatePhase.checking ||
+        update.phase == AppUpdatePhase.downloading;
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SidebarAction(
+            icon: Icons.system_update_alt_rounded,
+            label: update.phase == AppUpdatePhase.checking
+                ? tr('Checking…')
+                : tr('Check for update'),
+            onTap: busy
+                ? null
+                : () =>
+                      ref.read(appUpdateProvider.notifier).check(manual: true),
+          ),
+          if (update.notice != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              tr(update.notice!),
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11, color: HudColors.textMuted),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SidebarAction extends StatelessWidget {
+  const _SidebarAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    final color = enabled ? HudColors.cyan : HudColors.textMuted;
+    return Material(
+      color: enabled
+          ? HudColors.cyan.withValues(alpha: 0.10)
+          : HudColors.overlay.withValues(alpha: 0.04),
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          child: Row(
+            children: [
+              Icon(icon, size: 15, color: color),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
