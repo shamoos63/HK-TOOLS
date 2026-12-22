@@ -96,9 +96,13 @@ abstract final class WaBackupPatcher {
       final manifest = sqlite3.open(manifestPath);
       try {
         for (final c in companions) {
+          // idevicebackup2 skips a 0-byte file, so an empty -wal never
+          // replaces the log already on the iPhone. SQLite then replays that
+          // old log over the restored database: chat names show, messages do
+          // not. A header-only WAL is small but not empty, so it is sent.
           final Uint8List bytes = c.suffix.isEmpty
               ? File(work).readAsBytesSync()
-              : Uint8List(0);
+              : _clearedJournal(work, c.suffix);
           File(c.blob)
             ..parent.createSync(recursive: true)
             ..writeAsBytesSync(bytes, flush: true);
@@ -115,6 +119,15 @@ abstract final class WaBackupPatcher {
         final calls = archive.calls.isEmpty
             ? 0
             : _addCalls(backupDir, manifest, match.domain, archive, tmp.path);
+        if (archive.phoneToLid.isNotEmpty) {
+          _addLids(
+            backupDir,
+            manifest,
+            match.domain,
+            archive.phoneToLid,
+            tmp.path,
+          );
+        }
         return result.withCalls(calls);
       } finally {
         manifest.close();
@@ -328,10 +341,55 @@ abstract final class WaBackupPatcher {
     for (final suffix in const ['-wal', '-shm']) {
       final id = idOf('$rel$suffix');
       if (id == null || !File(blob(id)).existsSync()) continue;
-      File(blob(id)).writeAsBytesSync(const [], flush: true);
-      _setSize(manifest, id, 0);
+      final bytes = _clearedJournal(work, suffix);
+      File(blob(id)).writeAsBytesSync(bytes, flush: true);
+      _setSize(manifest, id, bytes.length);
     }
     return added;
+  }
+
+  /// Writes the Android privacy-id map into `LID.sqlite` when that file is in
+  /// the backup. Missing pairs do not stop the chat transfer.
+  static void _addLids(
+    String backupDir,
+    Database manifest,
+    String domain,
+    Map<String, String> phoneToLid,
+    String tmpDir,
+  ) {
+    String? idOf(String rel) =>
+        manifest.select(
+              'SELECT fileID FROM Files WHERE domain = ? AND relativePath = ?',
+              [domain, rel],
+            ).firstOrNull?['fileID']
+            as String?;
+    const rel = 'LID.sqlite';
+    final mainId = idOf(rel);
+    if (mainId == null) return;
+    String blob(String id) => p.join(backupDir, id.substring(0, 2), id);
+    if (!File(blob(mainId)).existsSync()) return;
+
+    final work = p.join(tmpDir, rel);
+    File(blob(mainId)).copySync(work);
+    final walId = idOf('$rel-wal');
+    if (walId != null && File(blob(walId)).existsSync()) {
+      File(blob(walId)).copySync('$work-wal');
+    }
+    try {
+      WaIosLidWriter.importFile(work, phoneToLid);
+    } on Object {
+      return;
+    }
+    final bytes = File(work).readAsBytesSync();
+    File(blob(mainId)).writeAsBytesSync(bytes, flush: true);
+    _setSize(manifest, mainId, bytes.length);
+    for (final suffix in const ['-wal', '-shm']) {
+      final id = idOf('$rel$suffix');
+      if (id == null || !File(blob(id)).existsSync()) continue;
+      final journal = _clearedJournal(work, suffix);
+      File(blob(id)).writeAsBytesSync(journal, flush: true);
+      _setSize(manifest, id, journal.length);
+    }
   }
 
   /// Copies the media into the backup and lists each file (and any missing
@@ -425,9 +483,54 @@ abstract final class WaBackupPatcher {
     }
   }
 
-  /// Writes an empty `-wal` and `-shm` for the database into the backup (and
-  /// `Manifest.db`) when they aren't already recorded, so a restore clears any
-  /// stale log left on the iPhone. Records the new file IDs for [undo].
+  /// A `-wal` or `-shm` that replaces the phone's copy without being empty.
+  /// idevicebackup2 does not send a 0-byte file, so the replacement has to
+  /// have a size. The WAL is a valid header with no frames; SQLite then reads
+  /// the main database. The shared-memory file is the size SQLite expects and
+  /// is rebuilt on open.
+  static Uint8List _clearedJournal(String dbPath, String suffix) {
+    if (suffix == '-shm') return Uint8List(32768);
+    final header = File(dbPath).openSync();
+    var pageSize = 4096;
+    try {
+      final bytes = header.readSync(18);
+      if (bytes.length >= 18) {
+        pageSize = (bytes[16] << 8) | bytes[17];
+        if (pageSize == 1) pageSize = 65536;
+        if (pageSize < 512) pageSize = 4096;
+      }
+    } finally {
+      header.closeSync();
+    }
+    return _emptyWal(pageSize);
+  }
+
+  /// 32-byte SQLite WAL header, no frames. Checksums match SQLite's own.
+  static Uint8List _emptyWal(int pageSize) {
+    final out = Uint8List(32);
+    final data = ByteData.sublistView(out);
+    data.setUint32(0, 0x377f0682);
+    data.setUint32(4, 3007000);
+    data.setUint32(8, pageSize);
+    data.setUint32(12, 0);
+    data.setUint32(16, 0x484b5741);
+    data.setUint32(20, 1);
+    var s1 = 0;
+    var s2 = 0;
+    for (var i = 0; i < 24; i += 8) {
+      final x0 = data.getUint32(i, Endian.little);
+      final x1 = data.getUint32(i + 4, Endian.little);
+      s1 = (s1 + x0 + s2) & 0xffffffff;
+      s2 = (s2 + x1 + s1) & 0xffffffff;
+    }
+    data.setUint32(24, s1);
+    data.setUint32(28, s2);
+    return out;
+  }
+
+  /// Writes a cleared `-wal` and `-shm` for the database into the backup (and
+  /// `Manifest.db`) when they aren't already recorded, so a restore replaces
+  /// any stale log left on the iPhone. Records the new file IDs for [undo].
   static void _clearStaleWal(
     String backupDir,
     Database manifest,
@@ -450,15 +553,16 @@ abstract final class WaBackupPatcher {
       if (companions.any((c) => c.suffix == suffix)) continue;
       final rel = '$mainRel$suffix';
       final id = BackupContacts.fileId(match.domain, rel);
-      final blob = File(p.join(backupDir, id.substring(0, 2), id))
+      final journal = _clearedJournal(match.dbFilePath, suffix);
+      File(p.join(backupDir, id.substring(0, 2), id))
         ..parent.createSync(recursive: true)
-        ..writeAsBytesSync(const [], flush: true);
-      if (blob.path.isNotEmpty) addedIds.writeln(id);
+        ..writeAsBytesSync(journal, flush: true);
+      addedIds.writeln(id);
       manifest.execute('INSERT OR REPLACE INTO Files VALUES (?, ?, ?, 1, ?)', [
         id,
         match.domain,
         rel,
-        bplistFileRecord(template, relativePath: rel, size: 0),
+        bplistFileRecord(template, relativePath: rel, size: journal.length),
       ]);
     }
     if (addedIds.isNotEmpty) {

@@ -321,3 +321,30 @@ class WaAndroidFlow extends Notifier<WaAndroidState> {
 }
 
 class _Cancelled implements Exception {}
+
+/// Folder that holds the `Media` copied from the Android phone.
+///
+/// The in-memory copy path is lost when the app restarts or the phone is
+/// selected again, but the files stay next to the pulled backup. Look there
+/// so a second move still includes photos and videos.
+String? resolveAndroidMediaDir({
+  String? mediaDir,
+  String? dbPath,
+  required String workDir,
+}) {
+  bool hasMedia(String dir) => Directory(p.join(dir, 'Media')).existsSync();
+  if (mediaDir != null && hasMedia(mediaDir)) return mediaDir;
+  if (dbPath != null) {
+    final dir = p.dirname(dbPath);
+    if (hasMedia(dir)) return dir;
+  }
+  final root = Directory(p.join(workDir, 'android'));
+  if (root.existsSync()) {
+    final hits = <String>[
+      for (final e in root.listSync())
+        if (e is Directory && hasMedia(e.path)) e.path,
+    ];
+    if (hits.length == 1) return hits.single;
+  }
+  return mediaDir;
+}

@@ -192,13 +192,24 @@ abstract final class WaIosWriter {
       final msgs = [...?byChat[jid]]
         ..sort((a, b) => a.timestampMs.compareTo(b.timestampMs));
       final isGroup = chat.isGroup || jid.endsWith('@g.us');
+      // Current WhatsApp keys a one-to-one chat by the contact's privacy id.
+      // The phone number stays in ZCONTACTIDENTIFIER so the chat still matches
+      // the address book. Groups stay on their @g.us id.
+      final lid = isGroup
+          ? null
+          : (jid.endsWith('@lid') ? jid : archive.phoneToLid[jid]);
+      final sessionJid = lid ?? jid;
+      final phoneJid = jid.endsWith('@s.whatsapp.net') ? jid : null;
 
       // ── chat session ──
-      var sessionPk = s.existingSession(jid);
+      var sessionPk = s.existingSession(sessionJid, phoneJid: phoneJid);
       if (sessionPk == null) {
         sessionPk = s.insert('ZWACHATSESSION', 'WAChatSession', {
-          'ZCONTACTJID': jid,
-          'ZPARTNERNAME': isGroup ? chat.name : jid.split('@').first,
+          'ZCONTACTJID': sessionJid,
+          'ZCONTACTIDENTIFIER': ?phoneJid,
+          'ZPARTNERNAME': chat.name.isNotEmpty
+              ? chat.name
+              : (phoneJid ?? sessionJid).split('@').first,
           'ZSESSIONTYPE': isGroup ? 1 : 0,
           'ZARCHIVED': 0,
           'ZHIDDEN': 0,
@@ -218,6 +229,14 @@ abstract final class WaIosWriter {
         }
       } else {
         merged++;
+        // A chat restored earlier under the phone number is the same person.
+        // Point it at the privacy id so WhatsApp opens this thread.
+        if (lid != null) {
+          s.update('ZWACHATSESSION', sessionPk, {
+            'ZCONTACTJID': lid,
+            'ZCONTACTIDENTIFIER': ?phoneJid,
+          });
+        }
       }
 
       // ── messages ──
@@ -242,7 +261,8 @@ abstract final class WaIosWriter {
         }
         int? memberPk;
         if (isGroup && !m.fromMe && m.sender != null && m.sender!.isNotEmpty) {
-          memberPk = members[m.sender!] ??= s.groupMember(sessionPk, m.sender!);
+          final memberJid = archive.phoneToLid[m.sender!] ?? m.sender!;
+          memberPk = members[memberJid] ??= s.groupMember(sessionPk, memberJid);
         }
         final date = _apple(m.timestampMs);
         final iosType = _iosMediaType(m.kind);
@@ -261,10 +281,9 @@ abstract final class WaIosWriter {
           'ZMESSAGETYPE': local == null ? 0 : iosType,
           if (local != null) 'ZMEDIASECTIONID': _sectionId(m.timestampMs),
           'ZMESSAGESTATUS': m.fromMe ? 5 : 0,
-          'ZFROMJID': m.fromMe ? null : jid,
-          'ZTOJID': m.fromMe ? jid : null,
+          'ZFROMJID': m.fromMe ? null : sessionJid,
+          'ZTOJID': m.fromMe ? sessionJid : null,
           'ZSTANZAID': stanza,
-          'ZLASTSESSION': sessionPk,
           'ZGROUPMEMBER': memberPk,
           'ZSORT': sort++,
           'ZDATAITEMVERSION': 2,
@@ -284,7 +303,7 @@ abstract final class WaIosWriter {
               '${h.substring(0, 8)}-${h.substring(8, 12)}-'
               '4${h.substring(13, 16)}-a${h.substring(17, 20)}-'
               '${h.substring(20, 32)}';
-          final base = 'Media/$jid/${uuid[0]}/${uuid[1]}/$uuid';
+          final base = 'Media/$sessionJid/${uuid[0]}/${uuid[1]}/$uuid';
           final rel = '$base$ext';
           final size = f.lengthSync();
           final bytesForHash = f.readAsBytesSync();
@@ -339,11 +358,26 @@ abstract final class WaIosWriter {
       if (last != null) {
         // Android history can be older than messages already on the iPhone
         // (e.g. the test message): put the whole chat back in date order.
-        final count = s.renumberSort(sessionPk);
+        final nextSort = s.renumberSort(sessionPk);
         final lastDate = _apple(last.timestampMs);
         final current = s.lastMessageDate(sessionPk);
+        if (s.hasColumn('ZWAMESSAGE', 'ZLASTSESSION')) {
+          final latest = s.db.select(
+            'SELECT Z_PK FROM ZWAMESSAGE WHERE ZCHATSESSION = ? '
+            'ORDER BY ZMESSAGEDATE DESC, Z_PK DESC LIMIT 1',
+            [sessionPk],
+          ).firstOrNull?['Z_PK'];
+          if (latest is int) {
+            s.db.execute(
+              'UPDATE ZWAMESSAGE SET ZLASTSESSION = NULL WHERE ZCHATSESSION = ?',
+              [sessionPk],
+            );
+            s.update('ZWAMESSAGE', latest, {'ZLASTSESSION': sessionPk});
+          }
+        }
         s.update('ZWACHATSESSION', sessionPk, {
-          'ZMESSAGECOUNTER': count ?? sort,
+          // WhatsApp's counter is MAX(ZSORT)+1, not the message count.
+          'ZMESSAGECOUNTER': nextSort ?? sort,
           if (current == null || current <= lastDate) ...{
             'ZLASTMESSAGE': lastPk,
             'ZLASTMESSAGEDATE': lastDate,
@@ -529,13 +563,35 @@ class _Store {
     );
   }
 
-  int? existingSession(String jid) =>
-      db.select(
-            'SELECT Z_PK FROM ZWACHATSESSION WHERE ZCONTACTJID = ? '
+  bool hasColumn(String table, String column) =>
+      _cols[table]?.contains(column) ?? false;
+
+  /// The chat already on the iPhone for this person: by privacy id, by phone
+  /// number, or by the phone number stored beside a privacy-id chat.
+  int? existingSession(String jid, {String? phoneJid}) {
+    int? byJid(String value) =>
+        db.select(
+              'SELECT Z_PK FROM ZWACHATSESSION WHERE ZCONTACTJID = ? '
+              'ORDER BY Z_PK LIMIT 1',
+              [value],
+            ).firstOrNull?['Z_PK']
+            as int?;
+    final direct = byJid(jid);
+    if (direct != null) return direct;
+    if (phoneJid != null && phoneJid != jid) {
+      final phone = byJid(phoneJid);
+      if (phone != null) return phone;
+    }
+    if (phoneJid != null && hasColumn('ZWACHATSESSION', 'ZCONTACTIDENTIFIER')) {
+      return db.select(
+            'SELECT Z_PK FROM ZWACHATSESSION WHERE ZCONTACTIDENTIFIER = ? '
             'ORDER BY Z_PK LIMIT 1',
-            [jid],
+            [phoneJid],
           ).firstOrNull?['Z_PK']
           as int?;
+    }
+    return null;
+  }
 
   Set<String> stanzaIds(int session) {
     if (!_cols['ZWAMESSAGE']!.contains('ZSTANZAID')) return {};
@@ -559,24 +615,27 @@ class _Store {
         -1;
   }
 
-  /// Renumbers `ZSORT` of a chat by message date; returns the message count
-  /// (or `null` when the store has no `ZSORT`).
+  /// Renumbers `ZSORT` of a chat by message date, starting at 1, the way
+  /// WhatsApp stores it. Returns `MAX(ZSORT)+1` for `ZMESSAGECOUNTER`, or
+  /// `null` when the store has no `ZSORT`.
   int? renumberSort(int session) {
     if (!_cols['ZWAMESSAGE']!.contains('ZSORT')) return null;
     db.execute(
       'WITH r AS (SELECT Z_PK, ROW_NUMBER() OVER '
-      '(ORDER BY ZMESSAGEDATE, Z_PK) - 1 AS rn FROM ZWAMESSAGE '
+      '(ORDER BY ZMESSAGEDATE, Z_PK) AS rn FROM ZWAMESSAGE '
       'WHERE ZCHATSESSION = ?) '
       'UPDATE ZWAMESSAGE SET ZSORT = '
       '(SELECT rn FROM r WHERE r.Z_PK = ZWAMESSAGE.Z_PK) '
       'WHERE ZCHATSESSION = ?',
       [session, session],
     );
-    return db.select(
-          'SELECT COUNT(*) AS c FROM ZWAMESSAGE WHERE ZCHATSESSION = ?',
-          [session],
-        ).first['c']
-        as int;
+    final max =
+        db.select(
+              'SELECT MAX(ZSORT) AS m FROM ZWAMESSAGE WHERE ZCHATSESSION = ?',
+              [session],
+            ).first['m']
+            as int?;
+    return (max ?? 0) + 1;
   }
 
   double? lastMessageDate(int session) {
@@ -628,5 +687,122 @@ class _Store {
         [maxPk, name, maxPk],
       );
     }
+  }
+}
+
+/// Records Android phone-number ↔ privacy-id pairs in the iPhone's
+/// `LID.sqlite`, so WhatsApp can match a restored chat to the address book.
+abstract final class WaIosLidWriter {
+  static int importFile(String path, Map<String, String> phoneToLid) {
+    if (phoneToLid.isEmpty) return 0;
+    final db = sqlite3.open(path);
+    try {
+      db.execute('PRAGMA journal_mode=DELETE');
+      return import(db, phoneToLid);
+    } finally {
+      db.close();
+    }
+  }
+
+  static int import(Database db, Map<String, String> phoneToLid) {
+    final tables = {
+      for (final r in db.select(
+        "SELECT name FROM sqlite_master WHERE type='table'",
+      ))
+        r['name'] as String,
+    };
+    if (!tables.contains('Z_PRIMARYKEY')) return 0;
+    var added = 0;
+    db.execute('BEGIN');
+    try {
+      if (tables.contains('ZWAZACCOUNT')) {
+        added += _accounts(db, phoneToLid);
+      }
+      if (tables.contains('ZWAPHONENUMBERLIDPAIR')) {
+        added += _pairs(db, phoneToLid);
+      }
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+    return added;
+  }
+
+  static int _accounts(Database db, Map<String, String> phoneToLid) {
+    final cols = {
+      for (final c in db.select('PRAGMA table_info(ZWAZACCOUNT)'))
+        c['name'] as String,
+    };
+    if (!cols.contains('ZIDENTIFIER') || !cols.contains('ZPHONENUMBER')) {
+      return 0;
+    }
+    final ent = db
+        .select(
+          "SELECT Z_ENT, Z_MAX FROM Z_PRIMARYKEY WHERE Z_NAME = 'WAZAccount'",
+        )
+        .firstOrNull;
+    if (ent == null) return 0;
+    var next = (ent['Z_MAX'] as int? ?? 0) + 1;
+    final known = {
+      for (final r in db.select('SELECT ZIDENTIFIER FROM ZWAZACCOUNT'))
+        r['ZIDENTIFIER'] as String?,
+    };
+    var added = 0;
+    for (final e in phoneToLid.entries) {
+      if (!known.add(e.value)) continue;
+      final phone = e.key.split('@').first;
+      db.execute(
+        'INSERT INTO ZWAZACCOUNT (Z_PK, Z_ENT, Z_OPT, ZIDENTIFIER, ZPHONENUMBER) '
+        'VALUES (?, ?, 1, ?, ?)',
+        [next, ent['Z_ENT'], e.value, phone],
+      );
+      next++;
+      added++;
+    }
+    if (added > 0) {
+      db.execute(
+        "UPDATE Z_PRIMARYKEY SET Z_MAX = ? WHERE Z_NAME = 'WAZAccount'",
+        [next - 1],
+      );
+    }
+    return added;
+  }
+
+  static int _pairs(Database db, Map<String, String> phoneToLid) {
+    final cols = {
+      for (final c in db.select('PRAGMA table_info(ZWAPHONENUMBERLIDPAIR)'))
+        c['name'] as String,
+    };
+    if (!cols.contains('ZLID') || !cols.contains('ZPHONENUMBER')) return 0;
+    final ent = db
+        .select(
+          "SELECT Z_ENT, Z_MAX FROM Z_PRIMARYKEY WHERE Z_NAME = 'WAPhoneNumberLIDPair'",
+        )
+        .firstOrNull;
+    if (ent == null) return 0;
+    var next = (ent['Z_MAX'] as int? ?? 0) + 1;
+    final known = {
+      for (final r in db.select('SELECT ZLID FROM ZWAPHONENUMBERLIDPAIR'))
+        r['ZLID'] as String?,
+    };
+    var added = 0;
+    for (final e in phoneToLid.entries) {
+      if (!known.add(e.value)) continue;
+      db.execute(
+        'INSERT INTO ZWAPHONENUMBERLIDPAIR (Z_PK, Z_ENT, Z_OPT, ZLID, ZPHONENUMBER) '
+        'VALUES (?, ?, 1, ?, ?)',
+        [next, ent['Z_ENT'], e.value, e.key.split('@').first],
+      );
+      next++;
+      added++;
+    }
+    if (added > 0) {
+      db.execute(
+        "UPDATE Z_PRIMARYKEY SET Z_MAX = ? WHERE Z_NAME = 'WAPhoneNumberLIDPair'",
+        [next - 1],
+      );
+    }
+    return added;
   }
 }

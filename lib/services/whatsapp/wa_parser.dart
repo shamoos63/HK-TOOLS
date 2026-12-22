@@ -196,15 +196,24 @@ abstract final class WaParser {
     }
     // Newer WhatsApp addresses many people by a privacy id (`…@lid`) instead
     // of their phone number. `jid_map` links the two; prefer the phone JID so
-    // chats and group senders line up with the iPhone's contacts.
+    // chats and group senders line up with the iPhone's contacts. Keep the
+    // LID too: the iPhone opens a one-to-one chat by that id, and a chat
+    // stored only under the phone number shows its name and then opens empty.
+    final phoneToLid = <String, String>{};
     if (tables.contains('jid_map')) {
       for (final row in db.select(
         'SELECT lid_row_id, jid_row_id FROM jid_map',
       )) {
-        final lid = row['lid_row_id'] as int?;
+        final lidRow = row['lid_row_id'] as int?;
+        final lid = lidRow == null ? null : jids[lidRow];
         final pn = jids[row['jid_row_id'] as int?];
-        if (lid != null && pn != null && jids.containsKey(lid)) {
-          jids[lid] = pn;
+        if (lidRow != null &&
+            lid != null &&
+            lid.endsWith('@lid') &&
+            pn != null &&
+            pn.endsWith('@s.whatsapp.net')) {
+          phoneToLid[pn] = lid;
+          jids[lidRow] = pn;
         }
       }
     }
@@ -321,6 +330,7 @@ abstract final class WaParser {
       chats: chats,
       messages: messages,
       calls: tables.contains('call_log') ? _calls(db, jids) : const [],
+      phoneToLid: phoneToLid,
     );
   }
 

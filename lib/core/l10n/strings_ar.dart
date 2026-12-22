@@ -1330,6 +1330,7 @@ const arabicStrings = <String, String>{
   'adb pull failed': 'فشل سحب adb',
   'Reading the media folders on the phone…':
       'جارٍ قراءة مجلدات الوسائط على الهاتف…',
+  'Photos and videos were not copied from the Android phone, so this move will include chat names and text only.': 'لم تُنسخ الصور والفيديوهات من هاتف أندرويد، لذلك سينقل هذا النقل أسماء المحادثات والنصوص فقط.',
   'The WhatsApp restore set is missing its file list.':
       'مجموعة استعادة واتساب تفتقد قائمة ملفاتها.',
   'The restore was stopped because the backup contains data that is not WhatsApp ({0}). Nothing on the iPhone was changed.': 'أُوقفت الاستعادة لأن النسخة الاحتياطية تحتوي على بيانات ليست من واتساب ({0}). لم يتغيّر أي شيء على الآيفون.',

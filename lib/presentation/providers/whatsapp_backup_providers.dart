@@ -208,7 +208,11 @@ final waMediaIndexProvider = FutureProvider.autoDispose<WaMediaIndex?>((ref) {
       final dir = ref.watch(waBackupDirProvider);
       return dir == null ? null : _mediaIndex(dir);
     case WaSourceMode.android:
-      final dir = ref.watch(waAndroidProvider.select((s) => s.mediaDir));
+      final dir = resolveAndroidMediaDir(
+        mediaDir: ref.watch(waAndroidProvider.select((s) => s.mediaDir)),
+        dbPath: ref.watch(waInputsProvider).dbPath,
+        workDir: ref.watch(waWorkDirProvider),
+      );
       return dir == null ? null : WaMediaIndex.fromFolder(dir);
     case WaSourceMode.file:
       return null;

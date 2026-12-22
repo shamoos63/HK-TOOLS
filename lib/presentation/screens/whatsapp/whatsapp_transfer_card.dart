@@ -29,6 +29,11 @@ class _WaTransferCardState extends ConsumerState<WaTransferCard> {
   Widget build(BuildContext context) {
     final archive = ref.watch(waArchiveProvider).value;
     final android = ref.watch(waAndroidProvider);
+    final mediaRoot = resolveAndroidMediaDir(
+      mediaDir: android.mediaDir,
+      dbPath: ref.watch(waInputsProvider).dbPath,
+      workDir: ref.watch(waWorkDirProvider),
+    );
     final flavor = android.flavor;
     final t = ref.watch(waTransferProvider);
     final job = ref.watch(backupJobProvider);
@@ -73,7 +78,7 @@ class _WaTransferCardState extends ConsumerState<WaTransferCard> {
             device,
             archive,
             business: flavor == WaFlavor.business,
-            mediaRoot: android.mediaDir,
+            mediaRoot: mediaRoot,
           );
     }
 
@@ -135,6 +140,17 @@ class _WaTransferCardState extends ConsumerState<WaTransferCard> {
               child: _Text(
                 tr(
                   'Reading the chats… the button turns on when they\'re ready.',
+                ),
+              ),
+            ),
+          if (archive != null &&
+              mediaRoot == null &&
+              archive.messages.any((m) => m.isMedia))
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: _Text(
+                tr(
+                  'Photos and videos were not copied from the Android phone, so this move will include chat names and text only.',
                 ),
               ),
             ),

@@ -122,5 +122,6 @@ void main() {
     final g = a.messagesFor('120363@g.us').single;
     expect(g.sender, '15550001111@s.whatsapp.net');
     expect(g.keyId, 'C');
+    expect(a.phoneToLid['15550001111@s.whatsapp.net'], '98765@lid');
   });
 }

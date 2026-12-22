@@ -99,6 +99,29 @@ void main() {
       final realMax =
           db.select('SELECT MAX(Z_PK) m FROM ZWAMESSAGE').first['m'] as int;
       expect(maxMsg, realMax);
+      // WhatsApp numbers messages in each chat from 1, and the chat's
+      // counter is one past the last sort value. The chat that was already
+      // on the iPhone is left as it was.
+      expect(
+        db
+            .select(
+              "SELECT MIN(m.ZSORT) m FROM ZWAMESSAGE m "
+              "JOIN ZWACHATSESSION s ON s.Z_PK = m.ZCHATSESSION "
+              "WHERE s.ZCONTACTJID != '0@s.whatsapp.net'",
+            )
+            .first['m'],
+        1,
+      );
+      expect(
+        db
+            .select(
+              'SELECT COUNT(*) c FROM ZWACHATSESSION s WHERE ZMESSAGECOUNTER != '
+              '(SELECT IFNULL(MAX(ZSORT), 0) + 1 FROM ZWAMESSAGE '
+              'WHERE ZCHATSESSION = s.Z_PK)',
+            )
+            .first['c'],
+        0,
+      );
       // Sent messages are marked delivered; nothing is left pending.
       expect(
         db
@@ -158,6 +181,41 @@ void main() {
       expect(second.messagesAdded, 0);
       expect(second.chatsCreated, 0);
       expect(second.chatsMerged, first.chatsCreated);
+    });
+
+    test('a privacy-id chat is stored the way the iPhone opens it', () {
+      final path = p.join(tmp.path, 'ChatStorage.sqlite');
+      _createIosStore(path);
+      final db = sqlite3.open(path);
+      db.execute(
+        'ALTER TABLE ZWACHATSESSION ADD COLUMN ZCONTACTIDENTIFIER VARCHAR',
+      );
+      db.close();
+      final jid = android.chats.firstWhere((c) => !c.isGroup).jid;
+      final archive = WaArchive(
+        chats: android.chats,
+        messages: android.messages,
+        phoneToLid: {jid: '999888777@lid'},
+      );
+      WaIosWriter.importFile(path, archive);
+      final check = sqlite3.open(path, mode: OpenMode.readOnly);
+      final session = check.select(
+        'SELECT ZCONTACTJID, ZCONTACTIDENTIFIER FROM ZWACHATSESSION '
+        'WHERE ZCONTACTIDENTIFIER = ?',
+        [jid],
+      ).single;
+      expect(session['ZCONTACTJID'], '999888777@lid');
+      expect(
+        check.select(
+          'SELECT COUNT(*) c FROM ZWAMESSAGE WHERE ZCHATSESSION = ('
+          'SELECT Z_PK FROM ZWACHATSESSION WHERE ZCONTACTJID = ?)',
+          ['999888777@lid'],
+        ).single['c'],
+        greaterThan(0),
+      );
+      check.close();
+      // The reader maps the privacy id back to the phone number.
+      expect(WaIosReader.readFile(path).messagesFor(jid), isNotEmpty);
     });
 
     test('empty Android chats do not abort the iPhone import', () {
@@ -297,7 +355,7 @@ void main() {
         bplistGetSize(
           fileRecord(dir, 'aa00000000000000000000000000000000000001'),
         ),
-        0,
+        greaterThan(0),
       );
       final read = WaBackupLocator.read(dir);
       expect(read.chatCount, android.chats.length + 1);
@@ -554,7 +612,21 @@ void main() {
       expect(row!['fileID'], computed);
       final blob = File(p.join(dir, computed.substring(0, 2), computed));
       expect(blob.existsSync(), isTrue);
-      expect(blob.lengthSync(), 0, reason: 'the cleared log is empty');
+      expect(
+        blob.lengthSync(),
+        32768,
+        reason: 'a 0-byte file is not sent by the restore tool',
+      );
+      const walId = 'aa00000000000000000000000000000000000001';
+      expect(File(p.join(dir, 'aa', walId)).lengthSync(), 32);
+      const dbId = '7c7fba66680ef796b916b067077cc246adacf01d';
+      final opened = sqlite3.open(p.join(dir, '7c', dbId));
+      expect(opened.select('PRAGMA integrity_check').single.values.first, 'ok');
+      expect(
+        opened.select('SELECT COUNT(*) c FROM ZWAMESSAGE').single['c'],
+        greaterThan(1),
+      );
+      opened.close();
     });
 
     test('the merged database passes an integrity check', () {
