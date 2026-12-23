@@ -220,7 +220,7 @@ class _FeatureTabState extends State<_FeatureTab> {
             onTap: widget.enabled ? widget.onTap : null,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 160),
-              width: 92,
+              width: 118,
               padding: const EdgeInsets.symmetric(vertical: 10),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
@@ -241,7 +241,8 @@ class _FeatureTabState extends State<_FeatureTab> {
                   const SizedBox(height: 5),
                   Text(
                     widget.tab.label,
-                    maxLines: 1,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 12,

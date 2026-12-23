@@ -1,16 +1,18 @@
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 import '../../../core/l10n/l10n.dart';
 import '../../../core/theme/hud_theme.dart';
-import '../../../core/utils/byte_format.dart';
 import '../../../domain/entities/ios_device.dart';
 import '../../../services/catalog/catalog_index.dart';
+import '../../../services/repository/ipsw_manifest_reader.dart';
 import '../../../services/repository/repository_inventory.dart';
 import '../../providers/catalog_providers.dart';
 import '../../providers/device_providers.dart';
 import '../../providers/repository_providers.dart';
+import '../../widgets/hud_widgets.dart';
 import 'device_widgets.dart';
 import 'restore_full_storage_card.dart';
 import 'restore_progress.dart';
@@ -27,6 +29,7 @@ class StorageRecoveryTab extends ConsumerStatefulWidget {
 
 class _StorageRecoveryTabState extends ConsumerState<StorageRecoveryTab> {
   String? _selected;
+  _PickedFirmware? _picked;
 
   @override
   Widget build(BuildContext context) {
@@ -48,7 +51,8 @@ class _StorageRecoveryTabState extends ConsumerState<StorageRecoveryTab> {
               file.integrity != Integrity.unreadable)
             file,
     ]..sort((a, b) => CatalogIndex.compareVersions(b.version, a.version));
-    final selected =
+    final picked = _picked;
+    final selectedFile =
         candidates.where((f) => f.primary.path == _selected).firstOrNull ??
         candidates.where((f) {
           return releases
@@ -58,23 +62,27 @@ class _StorageRecoveryTabState extends ConsumerState<StorageRecoveryTab> {
                   .signed ==
               true;
         }).firstOrNull;
-    final signed = selected == null
+    final selectedPath = picked?.path ?? selectedFile?.primary.path;
+    final selectedVersion = picked?.version ?? selectedFile?.version;
+    final selectedBuild = picked?.build ?? selectedFile?.buildId;
+    final signed = selectedBuild == null
         ? null
-        : releases
-              .where((g) => g.release.buildId == selected.buildId)
-              .firstOrNull
-              ?.release
-              .signed;
+        : picked?.signed ??
+              releases
+                  .where((g) => g.release.buildId == selectedBuild)
+                  .firstOrNull
+                  ?.release
+                  .signed;
     final current = device.info?.productVersion;
     final downgrade =
-        selected != null &&
+        selectedVersion != null &&
         current != null &&
-        CatalogIndex.compareVersions(selected.version, current) < 0;
+        CatalogIndex.compareVersions(selectedVersion, current) < 0;
 
     return ListView(
       children: [
         DeviceCard(
-          title: tr('Storage'),
+          title: tr('Fix Storage Issue'),
           icon: Icons.sd_storage_rounded,
           child: Text(
             tr(
@@ -87,26 +95,49 @@ class _StorageRecoveryTabState extends ConsumerState<StorageRecoveryTab> {
         DeviceCard(
           title: trf('Firmware for {0}', [device.displayName]),
           icon: Icons.system_update_alt_rounded,
+          trailing: NeonButton(
+            label: tr('Pick firmware'),
+            icon: Icons.folder_open_rounded,
+            variant: NeonVariant.ghost,
+            compact: true,
+            onPressed: _pickFirmware,
+          ),
           child: type == null
               ? Text(
                   tr('The device model could not be identified.'),
                   style: TextStyle(color: HudColors.warning),
                 )
-              : candidates.isEmpty
-              ? Text(
-                  tr(
-                    'No matching firmware is in the repository. Download a signed IPSW on the Firmware tab first.',
-                  ),
-                  style: TextStyle(color: HudColors.textMuted, fontSize: 12.5),
-                )
               : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (picked != null)
+                      _FirmwareChoice(
+                        title: '${picked.version} (${picked.build})',
+                        detail: p.basename(picked.path),
+                        selected: true,
+                        onTap: () {},
+                      ),
+                    if (candidates.isEmpty && picked == null)
+                      Text(
+                        tr(
+                          'No matching firmware is in the repository. Pick a signed IPSW, or download one on the Firmware tab first.',
+                        ),
+                        style: TextStyle(
+                          color: HudColors.textMuted,
+                          fontSize: 12.5,
+                        ),
+                      ),
                     for (final file in candidates)
                       _FirmwareChoice(
-                        file: file,
-                        selected: file.primary.path == selected?.primary.path,
-                        onTap: () =>
-                            setState(() => _selected = file.primary.path),
+                        title: '${file.version} (${file.buildId})',
+                        detail: p.basename(file.primary.path),
+                        selected:
+                            picked == null &&
+                            file.primary.path == selectedFile?.primary.path,
+                        onTap: () => setState(() {
+                          _picked = null;
+                          _selected = file.primary.path;
+                        }),
                       ),
                   ],
                 ),
@@ -114,24 +145,87 @@ class _StorageRecoveryTabState extends ConsumerState<StorageRecoveryTab> {
         const SizedBox(height: 14),
         FullStorageRecoveryCard(
           device: device,
-          ipswPath: selected?.primary.path,
-          ipswVersion: selected?.version,
+          ipswPath: selectedPath,
+          ipswVersion: selectedVersion,
           signed: signed,
           downgrade: downgrade,
         ),
       ],
     );
   }
+
+  Future<void> _pickFirmware() async {
+    final file = await openFile(
+      acceptedTypeGroups: [
+        XTypeGroup(label: tr('Firmware'), extensions: ['ipsw']),
+      ],
+    );
+    if (file == null || !mounted) return;
+    try {
+      final manifest = await IpswManifestReader.readFile(file.path);
+      final device = widget.device;
+      final type = device?.productType ?? device?.info?.productType;
+      if (type != null && !manifest.supportedProductTypes.contains(type)) {
+        throw Exception(
+          trf('This IPSW is for {0}{1}, not {2}.', [
+            manifest.supportedProductTypes.take(4).join(', '),
+            manifest.supportedProductTypes.length > 4 ? '…' : '',
+            type,
+          ]),
+        );
+      }
+      final releases = type == null
+          ? const []
+          : ref.read(catalogIndexProvider).groupsForDevice(type);
+      setState(() {
+        _picked = _PickedFirmware(
+          path: file.path,
+          version: manifest.productVersion,
+          build: manifest.buildVersion,
+          signed: releases
+              .where((g) => g.release.buildId == manifest.buildVersion)
+              .firstOrNull
+              ?.release
+              .signed,
+        );
+        _selected = file.path;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('$e'),
+          backgroundColor: HudColors.danger.withValues(alpha: 0.9),
+        ),
+      );
+    }
+  }
+}
+
+class _PickedFirmware {
+  const _PickedFirmware({
+    required this.path,
+    required this.version,
+    required this.build,
+    required this.signed,
+  });
+
+  final String path;
+  final String version;
+  final String build;
+  final bool? signed;
 }
 
 class _FirmwareChoice extends StatelessWidget {
   const _FirmwareChoice({
-    required this.file,
+    required this.title,
+    required this.detail,
     required this.selected,
     required this.onTap,
   });
 
-  final PhysicalFile file;
+  final String title;
+  final String detail;
   final bool selected;
   final VoidCallback onTap;
 
@@ -164,18 +258,10 @@ class _FirmwareChoice extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  '${file.version} (${file.buildId})',
-                  style: const TextStyle(fontSize: 13),
-                ),
+                child: Text(title, style: const TextStyle(fontSize: 13)),
               ),
               Text(
-                formatBytes(file.size, decimals: 1),
-                style: TextStyle(color: HudColors.textMuted, fontSize: 12),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                p.basename(file.primary.path),
+                detail,
                 style: TextStyle(color: HudColors.textMuted, fontSize: 12),
               ),
             ],

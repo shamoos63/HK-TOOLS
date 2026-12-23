@@ -58,6 +58,16 @@ jobs:
           if (-not (Test-Path "$src/hk_tools.exe")) {
             throw "hk_tools.exe was not produced"
           }
+          $identity = [ordered]@{
+            version = "${{ steps.version.outputs.name }}"
+            build = [int]"${{ steps.version.outputs.build }}"
+            commit = "${{ github.sha }}"
+          }
+          $identityJson = $identity | ConvertTo-Json
+          [System.IO.File]::WriteAllText(
+            (Join-Path $src "hk-tools-build.json"),
+            $identityJson
+          )
           $asset = "HK-Tools-${{ steps.version.outputs.name }}-windows.zip"
           if (Test-Path $asset) { Remove-Item $asset -Force }
           # Zip the folder contents so the updater can extract over the install folder.

@@ -9,7 +9,7 @@ A desktop app (macOS and Windows 10/11, built with Flutter) for working with iPh
 and iPads: device info and control, firmware (IPSW) downloads and flashing, apps,
 backups, and WhatsApp transfer between Android and iPhone.
 
-Version **3.1.3**.
+Version **3.1.4**.
 
 ---
 

@@ -205,7 +205,7 @@ enum DeviceTab {
   backup('Backup'),
   tools('Tools'),
   restore('Firmware'),
-  storage('Storage');
+  storage('Fix Storage Issue');
 
   const DeviceTab(this._label);
 

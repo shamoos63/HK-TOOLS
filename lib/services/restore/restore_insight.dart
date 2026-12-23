@@ -202,11 +202,11 @@ abstract final class RestoreInsight {
         'The update stopped because the iPhone did not have enough free '
         'storage. idevicerestore reports this failed restore as exit code 1. '
         'The phone is in Recovery mode. A normal retry fails the same way. '
-        'Open the Storage chip: Full storage recovery finishes the update '
+        'Open Fix Storage Issue: Full storage recovery finishes the update '
         'without erasing.',
     tips: const [
       'Leave the iPhone in Recovery mode and keep it connected.',
-      'Open the Storage chip and use the same or a newer signed IPSW.',
+      'Open Fix Storage Issue and use the same or a newer signed IPSW.',
       'Do not choose Erase and restore unless you accept losing the data on the phone.',
     ],
     detail: detail,

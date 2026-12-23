@@ -551,6 +551,8 @@ const arabicStrings = <String, String>{
   'Health {0}%': 'الصحة {0}%',
   'Reading…': 'جارٍ القراءة…',
   'Storage': 'التخزين',
+  'Fix Storage Issue': 'إصلاح مشكلة التخزين',
+  'Pick firmware': 'اختيار البرنامج الثابت',
   'Not reported': 'غير متوفر',
   'Get firmware': 'تنزيل البرنامج الثابت',
   'Back up': 'نسخ احتياطي',
@@ -1497,11 +1499,12 @@ const arabicStrings = <String, String>{
   'Run the check update?': 'تشغيل تحديث الفحص؟',
   'This starts a normal update, with no erase. If the iPhone has this full-storage failure, the update stops and the phone stays in Recovery. Keep the cable connected.': 'يبدأ هذا تحديثاً عادياً دون مسح. إذا كان لدى iPhone فشل امتلاء التخزين، يتوقف التحديث ويبقى الهاتف في وضع الاسترداد. أبقِ الكابل متصلاً.',
   'Open Full storage recovery': 'افتح استرداد امتلاء التخزين',
-  'Open the Storage chip. Full storage recovery finishes this update without erasing the iPhone.': 'افتح شريحة التخزين. يُكمل استرداد امتلاء التخزين هذا التحديث دون مسح iPhone.',
+  'Open Fix Storage Issue. Full storage recovery finishes this update without erasing the iPhone.': 'افتح إصلاح مشكلة التخزين. يُكمل استرداد امتلاء التخزين هذا التحديث دون مسح iPhone.',
   'Recover without erasing?': 'الاسترداد دون مسح؟',
   'HK Tools will finish the update and keep the data on the iPhone. The phone may clear caches and other purgeable data to make room. Do not unplug it. The first start can take several minutes.': 'سيُكمل HK Tools التحديث ويُبقي البيانات على iPhone. قد يمسح الهاتف ذاكرات التخزين المؤقت وبيانات أخرى قابلة للإزالة لتوفير مساحة. لا تفصله. قد يستغرق أول إقلاع عدة دقائق.',
   'Use this chip when an update stopped because the iPhone did not have enough free space. Pick the signed firmware, then recover without erasing.': 'استخدم هذه الشريحة عندما يتوقف التحديث لأن iPhone لم يكن لديه مساحة فارغة كافية. اختر البرنامج الثابت الموقّع، ثم استرد دون مسح.',
   'No matching firmware is in the repository. Download a signed IPSW on the Firmware tab first.': 'لا يوجد برنامج ثابت مطابق في المستودع. نزّل ملف IPSW موقّعاً من تبويب البرنامج الثابت أولاً.',
+  'No matching firmware is in the repository. Pick a signed IPSW, or download one on the Firmware tab first.': 'لا يوجد برنامج ثابت مطابق في المستودع. اختر ملف IPSW موقّعاً، أو نزّل واحداً من تبويب البرنامج الثابت أولاً.',
   'Storage is not enough': 'التخزين غير كافٍ',
   'Storage could not be checked': 'تعذّر فحص التخزين',
   'Continue anyway': 'المتابعة على أي حال',
@@ -1536,7 +1539,7 @@ const arabicStrings = <String, String>{
   'idevicerestore was killed before the restore finished.':
       'أُنهيت idevicerestore قبل انتهاء الاستعادة.',
   'idevicerestore stopped with an exit code outside its normal success and failure results.': 'توقفت idevicerestore برمز خروج خارج نتائج النجاح والفشل المعتادة للأداة.',
-  'The update stopped because the iPhone did not have enough free storage. idevicerestore reports this failed restore as exit code 1. The phone is in Recovery mode. A normal retry fails the same way. Open the Storage chip: Full storage recovery finishes the update without erasing.': 'توقف التحديث لأن iPhone لم يكن لديه تخزين فارغ كافٍ. تُبلغ idevicerestore عن فشل هذه الاستعادة برمز الخروج 1. الهاتف في وضع الاسترداد. إعادة المحاولة العادية تفشل بالطريقة نفسها. افتح شريحة التخزين: يُكمل استرداد امتلاء التخزين التحديث دون مسح.',
-  'Open the Storage chip and use the same or a newer signed IPSW.':
-      'افتح شريحة التخزين واستخدم ملف IPSW الموقّع نفسه أو أحدث.',
+  'The update stopped because the iPhone did not have enough free storage. idevicerestore reports this failed restore as exit code 1. The phone is in Recovery mode. A normal retry fails the same way. Open Fix Storage Issue: Full storage recovery finishes the update without erasing.': 'توقف التحديث لأن iPhone لم يكن لديه تخزين فارغ كافٍ. تُبلغ idevicerestore عن فشل هذه الاستعادة برمز الخروج 1. الهاتف في وضع الاسترداد. إعادة المحاولة العادية تفشل بالطريقة نفسها. افتح إصلاح مشكلة التخزين: يُكمل استرداد امتلاء التخزين التحديث دون مسح.',
+  'Open Fix Storage Issue and use the same or a newer signed IPSW.':
+      'افتح إصلاح مشكلة التخزين واستخدم ملف IPSW الموقّع نفسه أو أحدث.',
 };

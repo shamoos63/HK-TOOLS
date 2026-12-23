@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/branding.dart';
 import '../../services/update/app_update_service.dart';
 
 enum AppUpdatePhase { idle, checking, available, downloading, failed }
@@ -75,12 +74,14 @@ class AppUpdateController extends Notifier<AppUpdateState> {
     }
     try {
       final release = await ref.read(appUpdateServiceProvider).latestRelease();
+      final installed = await AppUpdateService.installedIdentity();
       final newer =
           release != null &&
           AppUpdateService.isNewer(
             release,
-            currentVersion: Branding.version,
-            currentCommit: appCommit,
+            currentVersion: installed.version,
+            currentCommit: installed.commit,
+            currentBuild: installed.build,
           );
       if (newer) {
         state = AppUpdateState(
@@ -122,6 +123,9 @@ class AppUpdateController extends Notifier<AppUpdateState> {
             release,
             onProgress: (f) => state = state.copyWith(progress: () => f),
           );
+      // Give the updater a moment to start before this process releases
+      // the install folder.
+      await Future<void>.delayed(const Duration(milliseconds: 400));
       exit(0);
     } on Object catch (e) {
       state = state.copyWith(

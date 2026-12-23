@@ -246,7 +246,7 @@ void main() {
     );
     expect(find.text('Update firmware'), findsOneWidget);
     expect(find.text('Full storage recovery'), findsNothing);
-    expect(find.text('Storage'), findsOneWidget);
+    expect(find.text('Fix Storage Issue'), findsOneWidget);
   });
 
   testWidgets('storage chip shows full storage recovery', (tester) async {
@@ -255,6 +255,7 @@ void main() {
       _app(const DevicesState(devices: [_phone]), tab: DeviceTab.storage),
     );
     expect(find.text('Full storage recovery'), findsOneWidget);
+    expect(find.text('Pick firmware'), findsOneWidget);
     expect(find.text('Recover without erasing'), findsOneWidget);
   });
 

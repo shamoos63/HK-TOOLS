@@ -437,7 +437,7 @@ class _FailureCard extends ConsumerWidget {
           const SizedBox(height: 16),
           Text(
             tr(
-              'Open the Storage chip. Full storage recovery finishes this update without erasing the iPhone.',
+              'Open Fix Storage Issue. Full storage recovery finishes this update without erasing the iPhone.',
             ),
             style: TextStyle(
               fontSize: 13,

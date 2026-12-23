@@ -11,10 +11,60 @@ void main() {
   test('the version shown in the app is the version the release publishes', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
     final published = RegExp(
-      r'^version:\s*([0-9]+\.[0-9]+\.[0-9]+)',
+      r'^version:\s*([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)',
       multiLine: true,
-    ).firstMatch(pubspec)?.group(1);
-    expect(published, Branding.version);
+    ).firstMatch(pubspec);
+    expect(published?.group(1), Branding.version);
+    expect(int.parse(published!.group(2)!), Branding.build);
+  });
+
+  test('the updater replaces the files and opens HK Tools again', () {
+    final script = AppUpdateService.updaterScript(
+      pid: 42,
+      zipPath: r'C:\Temp\update.zip',
+      dest: r'C:\HK Tools',
+      exe: r'C:\HK Tools\hk_tools.exe',
+    );
+    expect(script, contains('Get-Process -Id 42'));
+    expect(script, contains('copy attempt'));
+    expect(
+      script,
+      contains("Start-Process -FilePath 'C:\\HK Tools\\hk_tools.exe'"),
+    );
+  });
+
+  test(
+    'the same commit is current even when the stamp letter case differs',
+    () {
+      const release = AppRelease(
+        version: '3.1.4',
+        build: 8,
+        commit: 'ABC',
+        downloadUrl: 'https://example.test/app.zip',
+        sha256: 'abc',
+      );
+      expect(
+        AppUpdateService.isNewer(
+          release,
+          currentVersion: '3.1.4',
+          currentCommit: 'abc',
+          currentBuild: 8,
+        ),
+        isFalse,
+      );
+    },
+  );
+
+  test('a missing compile stamp is read from the install folder', () async {
+    final dir = await Directory.systemTemp.createTemp('hk-tools-id');
+    addTearDown(() => dir.delete(recursive: true));
+    await File('${dir.path}/hk-tools-build.json').writeAsString(
+      jsonEncode({'version': '3.1.4', 'build': 8, 'commit': 'from-file'}),
+    );
+    expect(
+      await AppUpdateService.commitFromInstallFile(installDir: dir.path),
+      'from-file',
+    );
   });
 
   test('a higher version is newer, and a rebuilt same version is too', () {
@@ -38,6 +88,7 @@ void main() {
         release,
         currentVersion: '3.1.0',
         currentCommit: 'aaa',
+        currentBuild: 6,
       ),
       isTrue,
     );
@@ -46,6 +97,7 @@ void main() {
         release,
         currentVersion: '3.1.0',
         currentCommit: 'bbb',
+        currentBuild: 6,
       ),
       isFalse,
     );
@@ -54,6 +106,7 @@ void main() {
         release,
         currentVersion: '3.1.0',
         currentCommit: '',
+        currentBuild: 6,
       ),
       isTrue,
     );
