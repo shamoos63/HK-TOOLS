@@ -84,19 +84,25 @@ class FullStorageRecovery {
 
   /// Size to declare, in MiB.
   ///
-  /// With a log from the failed attempt: declared size + leftover headroom
-  /// + [targetExcessMb]. Without a log: real size + [testedOverdeclareMib].
+  /// With a log from the failed attempt of this same firmware: declared size
+  /// + leftover headroom + [targetExcessMb]. A log from another firmware, or
+  /// a result that is not larger than [realSizeMib], uses real size +
+  /// [testedOverdeclareMib]. The phone only runs its low-space cleanup when
+  /// the declared size is larger than the real system image.
   static int suggestSizeMib({
     required int realSizeMib,
     String? log,
     int extraMib = 0,
   }) {
     final numbers = log == null ? null : readSpaceNumbers(log);
-    final value = numbers == null
-        ? realSizeMib + testedOverdeclareMib
-        : numbers.declaredMib +
+    final sameFirmware = numbers != null && numbers.declaredMib == realSizeMib;
+    final fromLog = sameFirmware
+        ? numbers.declaredMib +
               (numbers.freeMb - numbers.neededMb) +
-              targetExcessMb;
+              targetExcessMb
+        : null;
+    final floor = realSizeMib + testedOverdeclareMib;
+    final value = fromLog != null && fromLog > realSizeMib ? fromLog : floor;
     return value + extraMib;
   }
 

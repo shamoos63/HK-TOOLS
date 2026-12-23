@@ -39,6 +39,25 @@ CHECKPOINT FAILURE:(FAILURE:100) install_splat [0]D(failed to install splat)
     );
   });
 
+  test('a declared size stays larger than this firmware', () {
+    const otherFirmware = '''
+Size of Cryptex1,SystemOS is 4365 MB
+SpaceNeededForRestore: 8000 MB ContainerFreeSpace: 6200 MB
+''';
+    expect(
+      FullStorageRecovery.suggestSizeMib(realSizeMib: 6190, log: otherFirmware),
+      6190 + FullStorageRecovery.testedOverdeclareMib,
+    );
+    const tight = '''
+Size of Cryptex1,SystemOS is 6190 MB
+SpaceNeededForRestore: 8000 MB ContainerFreeSpace: 6100 MB
+''';
+    expect(
+      FullStorageRecovery.suggestSizeMib(realSizeMib: 6190, log: tight),
+      6190 + FullStorageRecovery.testedOverdeclareMib,
+    );
+  });
+
   test('a working IPSW copy declares the larger update size', () async {
     final source = await writeFakeIpsw(
       p.join(tmp.path, 'phone.ipsw'),

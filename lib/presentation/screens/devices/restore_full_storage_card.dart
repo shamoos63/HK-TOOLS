@@ -84,11 +84,12 @@ class _FullStorageRecoveryCardState
         final numbers = log == null
             ? null
             : FullStorageRecovery.readSpaceNumbers(log);
+        final logFits = numbers != null && numbers.declaredMib == real;
         declared = FullStorageRecovery.suggestSizeMib(
           realSizeMib: real,
           log: log,
         );
-        note = numbers == null
+        note = !logFits
             ? trf(
                 'No space numbers in a restore log yet. The declared size is the firmware size plus {0} MiB.',
                 [FullStorageRecovery.testedOverdeclareMib],

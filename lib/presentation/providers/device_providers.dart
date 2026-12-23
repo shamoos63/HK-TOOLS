@@ -736,13 +736,23 @@ class RestoreController extends Notifier<RestoreState> {
     }
     final tools = ref.read(deviceToolchainProvider);
     final exe = tools.resolve(DeviceTool.idevicerestore);
+    final deviceClass =
+        request.device.info?.hardwareModel ??
+        request.device.recoveryInfo['MODEL'];
+    final real = await FullStorageRecovery.cryptexSizeMib(
+      request.ipswPath,
+      deviceClass: deviceClass,
+    );
+    if (declared <= real) {
+      throw StateError(
+        'The declared system size has to be larger than the firmware size '
+        '($real MiB).',
+      );
+    }
     final patched =
         exe != null && await FullStorageRecovery.toolSupportsOverride(exe);
     if (patched) return request;
 
-    final deviceClass =
-        request.device.info?.hardwareModel ??
-        request.device.recoveryInfo['MODEL'];
     final copy = p.join(
       request.cacheDirectory,
       'full_storage',
@@ -783,17 +793,40 @@ class RestoreController extends Notifier<RestoreState> {
         erase: last.fullStorageRecovery ? false : (erase ?? last.erase),
         cacheDirectory: last.cacheDirectory,
         logFile: newLogFile(),
-        cryptexSizeMib:
-            last.fullStorageRecovery &&
-                last.cryptexSizeMib != null &&
-                FullStorageRecovery.isFullStorageFailure(
-                  state.log.map((e) => e.line).join('\n'),
-                )
-            ? last.cryptexSizeMib! + 200
+        cryptexSizeMib: last.fullStorageRecovery
+            ? await _nextRecoverySize(last)
             : last.cryptexSizeMib,
         fullStorageRecovery: last.fullStorageRecovery,
       ),
     );
+  }
+
+  /// Next declared size after a full-storage recovery stops.
+  ///
+  /// The size always stays above this firmware's real system image. A retry
+  /// of the same storage failure also stays above the size that just failed.
+  Future<int?> _nextRecoverySize(RestoreRequest last) async {
+    final previous = last.cryptexSizeMib;
+    if (previous == null) return null;
+    final deviceClass =
+        last.device.info?.hardwareModel ?? last.device.recoveryInfo['MODEL'];
+    final real = await FullStorageRecovery.cryptexSizeMib(
+      last.ipswPath,
+      deviceClass: deviceClass,
+    );
+    final logFile = last.logFile;
+    final log = logFile != null && File(logFile).existsSync()
+        ? await File(logFile).readAsString()
+        : state.log.map((e) => e.line).join('\n');
+    final suggested = FullStorageRecovery.suggestSizeMib(
+      realSizeMib: real,
+      log: log,
+    );
+    final failedAgain = FullStorageRecovery.isFullStorageFailure(log);
+    final next = failedAgain && previous + 200 > suggested
+        ? previous + 200
+        : suggested;
+    return next > real ? next : real + FullStorageRecovery.testedOverdeclareMib;
   }
 
   void reset() {
