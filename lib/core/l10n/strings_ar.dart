@@ -1464,53 +1464,79 @@ const arabicStrings = <String, String>{
   'No published update was found.': 'لم يُعثر على تحديث منشور.',
   'Could not check for updates.': 'تعذّر التحقق من التحديثات.',
   'Full storage recovery': 'استرداد بسبب امتلاء التخزين',
-  'Use this when an update failed because the iPhone was almost full, and the phone now only starts in Recovery mode. A normal update fails again at the same step. Erase and restore would start the phone, and it would delete the photos, apps and settings.':
-      'استخدم هذا عندما يفشل التحديث لأن iPhone كان شبه ممتلئ، وأصبح الهاتف يقلع فقط في وضع الاسترداد. التحديث العادي يفشل مرة أخرى عند الخطوة نفسها. المسح وإعادة التثبيت يشغّلان الهاتف، لكنهما يحذفان الصور والتطبيقات والإعدادات.',
+  'Use this when an update failed because the iPhone was almost full, and the phone now only starts in Recovery mode. A normal update fails again at the same step. Erase and restore would start the phone, and it would delete the photos, apps and settings.': 'استخدم هذا عندما يفشل التحديث لأن iPhone كان شبه ممتلئ، وأصبح الهاتف يقلع فقط في وضع الاسترداد. التحديث العادي يفشل مرة أخرى عند الخطوة نفسها. المسح وإعادة التثبيت يشغّلان الهاتف، لكنهما يحذفان الصور والتطبيقات والإعدادات.',
   'When to use it': 'متى تستخدمه',
   'A data-preserving update stopped, and the iPhone stayed in Recovery.':
       'توقف تحديث يحافظ على البيانات، وبقي iPhone في وضع الاسترداد.',
-  'The restore log says “Failed preallocation due to space” and install_splat failed.':
-      'سجل الاستعادة يقول «Failed preallocation due to space» وفشل install_splat.',
+  'The restore log says “Failed preallocation due to space” and install_splat failed.': 'سجل الاستعادة يقول «Failed preallocation due to space» وفشل install_splat.',
   'The iPhone storage was nearly full before the update.':
       'كان تخزين iPhone شبه ممتلئ قبل التحديث.',
-  'Use a signed firmware for this model, the same version as the failed update or newer. An older firmware is refused.':
-      'استخدم برنامجاً ثابتاً موقّعاً لهذا الطراز، بنفس إصدار التحديث الذي فشل أو أحدث. الإصدار الأقدم يُرفض.',
+  'Use a signed firmware for this model, the same version as the failed update or newer. An older firmware is refused.': 'استخدم برنامجاً ثابتاً موقّعاً لهذا الطراز، بنفس إصدار التحديث الذي فشل أو أحدث. الإصدار الأقدم يُرفض.',
   'How it works': 'كيف يعمل',
-  'The phone reserves the whole system image in one step. On a nearly full phone that reservation is refused, even though a smaller free-space check passed. HK Tools declares a larger system size, so that check fails and the phone runs its own cleanup of caches and other purgeable data. The real system image can then be installed. This is still a normal Apple-signed update. It does not erase the phone, and it does not bypass the passcode or Activation Lock.':
-      'يحجز الهاتف صورة النظام كاملة دفعة واحدة. على هاتف شبه ممتلئ يُرفض هذا الحجز، مع أن فحص المساحة الأصغر قد نجح. يعلن HK Tools حجماً أكبر للنظام، فيفشل ذلك الفحص ويشغّل الهاتف تنظيفه لذاكرة التخزين المؤقت والبيانات القابلة للإزالة. بعدها يمكن تثبيت صورة النظام الحقيقية. هذا ما يزال تحديثاً عادياً موقّعاً من Apple. لا يمسح الهاتف، ولا يتجاوز رمز الدخول أو قفل التنشيط.',
-  'The cleanup is what makes room. It usually removes caches and logs. It can also remove data the system has marked as purgeable. Keep the cable connected. The first start afterwards can take 5 to 10 minutes.':
-      'التنظيف هو ما يوفّر المساحة. عادة يحذف ذاكرات التخزين المؤقت والسجلات. وقد يحذف أيضاً بيانات وضعها النظام كقابلة للإزالة. أبقِ الكابل متصلاً. أول إقلاع بعد ذلك قد يستغرق 5 إلى 10 دقائق.',
+  'The phone reserves the whole system image in one step. On a nearly full phone that reservation is refused, even though a smaller free-space check passed. HK Tools declares a larger system size, so that check fails and the phone runs its own cleanup of caches and other purgeable data. The real system image can then be installed. This is still a normal Apple-signed update. It does not erase the phone, and it does not bypass the passcode or Activation Lock.': 'يحجز الهاتف صورة النظام كاملة دفعة واحدة. على هاتف شبه ممتلئ يُرفض هذا الحجز، مع أن فحص المساحة الأصغر قد نجح. يعلن HK Tools حجماً أكبر للنظام، فيفشل ذلك الفحص ويشغّل الهاتف تنظيفه لذاكرة التخزين المؤقت والبيانات القابلة للإزالة. بعدها يمكن تثبيت صورة النظام الحقيقية. هذا ما يزال تحديثاً عادياً موقّعاً من Apple. لا يمسح الهاتف، ولا يتجاوز رمز الدخول أو قفل التنشيط.',
+  'The cleanup is what makes room. It usually removes caches and logs. It can also remove data the system has marked as purgeable. Keep the cable connected. The first start afterwards can take 5 to 10 minutes.': 'التنظيف هو ما يوفّر المساحة. عادة يحذف ذاكرات التخزين المؤقت والسجلات. وقد يحذف أيضاً بيانات وضعها النظام كقابلة للإزالة. أبقِ الكابل متصلاً. أول إقلاع بعد ذلك قد يستغرق 5 إلى 10 دقائق.',
   'How to recover': 'طريقة الاسترداد',
   '1. Leave the iPhone in Recovery and connect it by USB.':
       '1. اترك iPhone في وضع الاسترداد وصِله عبر USB.',
-  '2. Select the signed firmware above. Download it first if it is not in the repository.':
-      '2. اختر البرنامج الثابت الموقّع أعلاه. نزّله أولاً إن لم يكن في المستودع.',
-  '3. If you do not yet have the space error in a log, run the check update once. It stops before writing the system image, and the phone stays in Recovery.':
-      '3. إن لم يظهر خطأ المساحة في سجل بعد، شغّل تحديث الفحص مرة واحدة. يتوقف قبل كتابة صورة النظام، ويبقى الهاتف في وضع الاسترداد.',
+  '2. Select the signed firmware above. Download it first if it is not in the repository.': '2. اختر البرنامج الثابت الموقّع أعلاه. نزّله أولاً إن لم يكن في المستودع.',
+  '3. If you do not yet have the space error in a log, run the check update once. It stops before writing the system image, and the phone stays in Recovery.': '3. إن لم يظهر خطأ المساحة في سجل بعد، شغّل تحديث الفحص مرة واحدة. يتوقف قبل كتابة صورة النظام، ويبقى الهاتف في وضع الاسترداد.',
   '4. Start the recovery. HK Tools finishes the same update without erasing.':
       '4. ابدأ الاسترداد. يُكمل HK Tools التحديث نفسه دون مسح.',
   'Connect the iPhone in Recovery mode to use this recovery.':
       'صِل iPhone في وضع الاسترداد لاستخدام هذا الاسترداد.',
-  'The selected firmware is older than the failed update. Pick the same version or a newer one.':
-      'البرنامج الثابت المحدد أقدم من التحديث الذي فشل. اختر الإصدار نفسه أو إصداراً أحدث.',
+  'The selected firmware is older than the failed update. Pick the same version or a newer one.': 'البرنامج الثابت المحدد أقدم من التحديث الذي فشل. اختر الإصدار نفسه أو إصداراً أحدث.',
   'The last restore log shows the full-storage failure.':
       'سجل الاستعادة الأخير يُظهر فشل امتلاء التخزين.',
-  'The last restore log does not show the full-storage error. Run the check update if you are not sure this is the same failure.':
-      'سجل الاستعادة الأخير لا يُظهر خطأ امتلاء التخزين. شغّل تحديث الفحص إن لم تكن متأكداً أن هذا هو الفشل نفسه.',
-  'No space numbers in a restore log yet. The declared size is the firmware size plus {0} MiB.':
-      'لا توجد أرقام مساحة في سجل استعادة بعد. الحجم المُعلن هو حجم البرنامج الثابت زائد {0} م.ب.',
+  'The last restore log does not show the full-storage error. Run the check update if you are not sure this is the same failure.': 'سجل الاستعادة الأخير لا يُظهر خطأ امتلاء التخزين. شغّل تحديث الفحص إن لم تكن متأكداً أن هذا هو الفشل نفسه.',
+  'No space numbers in a restore log yet. The declared size is the firmware size plus {0} MiB.': 'لا توجد أرقام مساحة في سجل استعادة بعد. الحجم المُعلن هو حجم البرنامج الثابت زائد {0} م.ب.',
   'From the last restore log: the phone needed {0} MB and had {1} MB free.':
       'من سجل الاستعادة الأخير: احتاج الهاتف {0} م.ب وكان لديه {1} م.ب فارغة.',
   'Declared system size: {0} MiB': 'حجم النظام المُعلن: {0} م.ب',
   'Run the check update': 'تشغيل تحديث الفحص',
   'Recover without erasing': 'الاسترداد دون مسح',
   'Run the check update?': 'تشغيل تحديث الفحص؟',
-  'This starts a normal update, with no erase. If the iPhone has this full-storage failure, the update stops and the phone stays in Recovery. Keep the cable connected.':
-      'يبدأ هذا تحديثاً عادياً دون مسح. إذا كان لدى iPhone فشل امتلاء التخزين، يتوقف التحديث ويبقى الهاتف في وضع الاسترداد. أبقِ الكابل متصلاً.',
+  'This starts a normal update, with no erase. If the iPhone has this full-storage failure, the update stops and the phone stays in Recovery. Keep the cable connected.': 'يبدأ هذا تحديثاً عادياً دون مسح. إذا كان لدى iPhone فشل امتلاء التخزين، يتوقف التحديث ويبقى الهاتف في وضع الاسترداد. أبقِ الكابل متصلاً.',
   'Open Full storage recovery': 'افتح استرداد امتلاء التخزين',
-  'Open the Firmware tab, then Full storage recovery. That section finishes this update without erasing the iPhone.':
-      'افتح تبويب البرنامج الثابت، ثم استرداد امتلاء التخزين. يُكمل ذلك القسم هذا التحديث دون مسح iPhone.',
+  'Open the Storage chip. Full storage recovery finishes this update without erasing the iPhone.': 'افتح شريحة التخزين. يُكمل استرداد امتلاء التخزين هذا التحديث دون مسح iPhone.',
   'Recover without erasing?': 'الاسترداد دون مسح؟',
-  'HK Tools will finish the update and keep the data on the iPhone. The phone may clear caches and other purgeable data to make room. Do not unplug it. The first start can take several minutes.':
-      'سيُكمل HK Tools التحديث ويُبقي البيانات على iPhone. قد يمسح الهاتف ذاكرات التخزين المؤقت وبيانات أخرى قابلة للإزالة لتوفير مساحة. لا تفصله. قد يستغرق أول إقلاع عدة دقائق.',
+  'HK Tools will finish the update and keep the data on the iPhone. The phone may clear caches and other purgeable data to make room. Do not unplug it. The first start can take several minutes.': 'سيُكمل HK Tools التحديث ويُبقي البيانات على iPhone. قد يمسح الهاتف ذاكرات التخزين المؤقت وبيانات أخرى قابلة للإزالة لتوفير مساحة. لا تفصله. قد يستغرق أول إقلاع عدة دقائق.',
+  'Use this chip when an update stopped because the iPhone did not have enough free space. Pick the signed firmware, then recover without erasing.': 'استخدم هذه الشريحة عندما يتوقف التحديث لأن iPhone لم يكن لديه مساحة فارغة كافية. اختر البرنامج الثابت الموقّع، ثم استرد دون مسح.',
+  'No matching firmware is in the repository. Download a signed IPSW on the Firmware tab first.': 'لا يوجد برنامج ثابت مطابق في المستودع. نزّل ملف IPSW موقّعاً من تبويب البرنامج الثابت أولاً.',
+  'Storage is not enough': 'التخزين غير كافٍ',
+  'Storage could not be checked': 'تعذّر فحص التخزين',
+  'Continue anyway': 'المتابعة على أي حال',
+  'HK Tools could not read free space on this iPhone. An update needs at least 18 GB free. Continue only if you know the phone has that space. You continue at your own responsibility.': 'تعذّر على HK Tools قراءة المساحة الفارغة على هذا iPhone. يحتاج التحديث إلى 18 غيغابايت فارغة على الأقل. تابع فقط إذا كنت تعلم أن الهاتف يملك هذه المساحة. المتابعة على مسؤوليتك.',
+  'This iPhone has {0} free. An update needs at least 18 GB free. You can continue, and you do so at your own responsibility. The update may fail and leave the iPhone in Recovery.': 'لدى هذا iPhone {0} فارغة. يحتاج التحديث إلى 18 غيغابايت فارغة على الأقل. يمكنك المتابعة، وذلك على مسؤوليتك. قد يفشل التحديث ويترك iPhone في وضع الاسترداد.',
+  'Free space on the iPhone is checked before the update. At least 18 GB should be free.': 'تُفحص المساحة الفارغة على iPhone قبل التحديث. يجب أن يتوفر 18 غيغابايت على الأقل.',
+  'iPhone free space: {0}. An update needs at least 18 GB.': 'المساحة الفارغة على iPhone: {0}. يحتاج التحديث إلى 18 غيغابايت على الأقل.',
+  'The iPhone could not enter Recovery mode':
+      'تعذّر دخول iPhone إلى وضع الاسترداد',
+  'idevicerestore uses its own result -5 when the phone stays in normal mode and never switches to Recovery. The command-line tool then exits with code 1. The update did not start.': 'تستخدم idevicerestore النتيجة ‎-5 عندما يبقى الهاتف في الوضع العادي ولا ينتقل إلى الاسترداد. ثم تخرج أداة سطر الأوامر بالرمز 1. لم يبدأ التحديث.',
+  'Unlock the iPhone, tap Trust if asked, and start the update again.':
+      'افتح قفل iPhone، واضغط وثوق إذا طُلب ذلك، ثم ابدأ التحديث مرة أخرى.',
+  'If it stays on the Home Screen, put it in Recovery mode and restore again.':
+      'إذا بقي على الشاشة الرئيسية، فضعه في وضع الاسترداد واستعد مرة أخرى.',
+  'The iPhone did not switch restore modes':
+      'لم ينتقل iPhone بين أوضاع الاستعادة',
+  'idevicerestore uses its own result -2 when the phone fails to move between Recovery, DFU, and restore mode. The command-line tool then exits with code 1.': 'تستخدم idevicerestore النتيجة ‎-2 عندما يفشل الهاتف في الانتقال بين الاسترداد وDFU ووضع الاستعادة. ثم تخرج أداة سطر الأوامر بالرمز 1.',
+  'Use a direct USB cable and keep the iPhone connected.':
+      'استخدم كابل USB مباشراً وأبقِ iPhone متصلاً.',
+  'Put the iPhone in Recovery or DFU mode and restore again.':
+      'ضع iPhone في وضع الاسترداد أو DFU واستعد مرة أخرى.',
+  'The restore tool stopped': 'توقفت أداة الاستعادة',
+  'The iPhone ran out of space during the update':
+      'نفدت مساحة iPhone أثناء التحديث',
+  'Leave the iPhone in Recovery mode and keep it connected.':
+      'اترك iPhone في وضع الاسترداد وأبقه متصلاً.',
+  'Do not choose Erase and restore unless you accept losing the data on the phone.':
+      'لا تختر المسح والاستعادة إلا إذا قبلت فقدان البيانات على الهاتف.',
+  'idevicerestore rejected the restore command. The firmware path or the device options were not accepted.': 'رفضت idevicerestore أمر الاستعادة. لم يُقبل مسار البرنامج الثابت أو خيارات الجهاز.',
+  'idevicerestore was stopped before the restore finished.':
+      'أُوقفت idevicerestore قبل انتهاء الاستعادة.',
+  'idevicerestore was killed before the restore finished.':
+      'أُنهيت idevicerestore قبل انتهاء الاستعادة.',
+  'idevicerestore stopped with an exit code outside its normal success and failure results.': 'توقفت idevicerestore برمز خروج خارج نتائج النجاح والفشل المعتادة للأداة.',
+  'The update stopped because the iPhone did not have enough free storage. idevicerestore reports this failed restore as exit code 1. The phone is in Recovery mode. A normal retry fails the same way. Open the Storage chip: Full storage recovery finishes the update without erasing.': 'توقف التحديث لأن iPhone لم يكن لديه تخزين فارغ كافٍ. تُبلغ idevicerestore عن فشل هذه الاستعادة برمز الخروج 1. الهاتف في وضع الاسترداد. إعادة المحاولة العادية تفشل بالطريقة نفسها. افتح شريحة التخزين: يُكمل استرداد امتلاء التخزين التحديث دون مسح.',
+  'Open the Storage chip and use the same or a newer signed IPSW.':
+      'افتح شريحة التخزين واستخدم ملف IPSW الموقّع نفسه أو أحدث.',
 };

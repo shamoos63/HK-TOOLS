@@ -22,8 +22,8 @@ import '../../providers/ui_providers.dart';
 import '../../widgets/download_feedback.dart';
 import '../../widgets/hud_widgets.dart';
 import 'device_widgets.dart';
-import 'restore_full_storage_card.dart';
 import 'restore_progress.dart';
+import 'update_storage_prompt.dart';
 import '../../../core/l10n/l10n.dart';
 
 /// An IPSW that can restore the selected device.
@@ -82,7 +82,6 @@ class _SetupState extends ConsumerState<_Setup> {
   String? _selected;
   bool _erase = false;
   _Candidate? _custom;
-  final _recoveryKey = GlobalKey();
 
   ConnectedDevice get d => widget.device;
   String? get productType => d.productType ?? d.info?.productType;
@@ -133,117 +132,112 @@ class _SetupState extends ConsumerState<_Setup> {
         CatalogIndex.compareVersions(selected.version, current) < 0;
     final updateAllowed = d.mode.isBooted || d.mode == DeviceMode.recovery;
     final erase = _erase || !updateAllowed || downgrade;
-    if (ref.watch(fullStorageFocusProvider)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final target = _recoveryKey.currentContext;
-        if (target == null || !mounted) return;
-        Scrollable.ensureVisible(
-          target,
-          duration: const Duration(milliseconds: 280),
-          alignment: 0.05,
-        );
-        ref.read(fullStorageFocusProvider.notifier).set(false);
-      });
-    }
 
-    return ListView(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DeviceCard(
-          title: trf('Firmware for {0}', [d.displayName]),
-          icon: Icons.system_update_alt_rounded,
-          trailing: NeonButton(
-            label: tr('Browse for IPSW…'),
-            icon: Icons.folder_open_rounded,
-            variant: NeonVariant.ghost,
-            compact: true,
-            onPressed: _browse,
-          ),
-          child: type == null
-              ? Text(
-                  tr('The device model could not be identified.'),
-                  style: TextStyle(color: HudColors.warning),
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      trf(
-                        'IPSW files in your repository that restore {0}{1}. Only firmware Apple is still signing can be installed.',
-                        [
-                          type,
-                          current == null ? '' : ' (currently iOS $current)',
+        Expanded(
+          child: ListView(
+            children: [
+              DeviceCard(
+                title: trf('Firmware for {0}', [d.displayName]),
+                icon: Icons.system_update_alt_rounded,
+                trailing: NeonButton(
+                  label: tr('Browse for IPSW…'),
+                  icon: Icons.folder_open_rounded,
+                  variant: NeonVariant.ghost,
+                  compact: true,
+                  onPressed: _browse,
+                ),
+                child: type == null
+                    ? Text(
+                        tr('The device model could not be identified.'),
+                        style: TextStyle(color: HudColors.warning),
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            trf(
+                              'IPSW files in your repository that restore {0}{1}. Only firmware Apple is still signing can be installed.',
+                              [
+                                type,
+                                current == null
+                                    ? ''
+                                    : ' (currently iOS $current)',
+                              ],
+                            ),
+                            style: TextStyle(
+                              color: HudColors.textMuted,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          if (candidates.isEmpty)
+                            _NoLocalFirmware(productType: type),
+                          for (final c in candidates)
+                            _CandidateRow(
+                              candidate: c,
+                              selected: c.path == selected?.path,
+                              onTap: () => setState(() => _selected = c.path),
+                            ),
+                          if (candidates.isNotEmpty &&
+                              !candidates.any((c) => c.signed == true))
+                            _NoLocalFirmware(
+                              productType: type,
+                              hasUnsigned: true,
+                            ),
                         ],
                       ),
-                      style: TextStyle(
-                        color: HudColors.textMuted,
-                        fontSize: 12.5,
+              ),
+              const SizedBox(height: 14),
+              DeviceCard(
+                title: tr('Restore type'),
+                icon: Icons.tune_rounded,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _ModeOption(
+                      title: tr('Update'),
+                      subtitle: tr(
+                        'Installs the firmware and keeps apps, data and settings.',
                       ),
+                      selected: !erase,
+                      enabled: updateAllowed && !downgrade,
+                      onTap: () => setState(() => _erase = false),
                     ),
-                    const SizedBox(height: 10),
-                    if (candidates.isEmpty) _NoLocalFirmware(productType: type),
-                    for (final c in candidates)
-                      _CandidateRow(
-                        candidate: c,
-                        selected: c.path == selected?.path,
-                        onTap: () => setState(() => _selected = c.path),
+                    const SizedBox(height: 8),
+                    _ModeOption(
+                      title: tr('Erase and restore'),
+                      subtitle: tr(
+                        'Wipes everything and installs a clean system. Required for downgrades and for devices in DFU mode.',
                       ),
-                    if (candidates.isNotEmpty &&
-                        !candidates.any((c) => c.signed == true))
-                      _NoLocalFirmware(productType: type, hasUnsigned: true),
+                      selected: erase,
+                      danger: true,
+                      onTap: () => setState(() => _erase = true),
+                    ),
+                    if (downgrade)
+                      Padding(
+                        padding: EdgeInsets.only(top: 10),
+                        child: Text(
+                          tr(
+                            'Selected firmware is older than the installed iOS: only an erase restore is possible, and only while Apple still signs it.',
+                          ),
+                          style: TextStyle(
+                            color: HudColors.warning,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
-        ),
-        const SizedBox(height: 14),
-        DeviceCard(
-          title: tr('Restore type'),
-          icon: Icons.tune_rounded,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _ModeOption(
-                title: tr('Update'),
-                subtitle: tr(
-                  'Installs the firmware and keeps apps, data and settings.',
-                ),
-                selected: !erase,
-                enabled: updateAllowed && !downgrade,
-                onTap: () => setState(() => _erase = false),
               ),
-              const SizedBox(height: 8),
-              _ModeOption(
-                title: tr('Erase and restore'),
-                subtitle: tr(
-                  'Wipes everything and installs a clean system. Required for downgrades and for devices in DFU mode.',
-                ),
-                selected: erase,
-                danger: true,
-                onTap: () => setState(() => _erase = true),
-              ),
-              if (downgrade)
-                Padding(
-                  padding: EdgeInsets.only(top: 10),
-                  child: Text(
-                    tr(
-                      'Selected firmware is older than the installed iOS: only an erase restore is possible, and only while Apple still signs it.',
-                    ),
-                    style: TextStyle(color: HudColors.warning, fontSize: 12.5),
-                  ),
-                ),
+              const SizedBox(height: 14),
+              _Checklist(device: d, erase: erase),
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        FullStorageRecoveryCard(
-          key: _recoveryKey,
-          device: d,
-          ipswPath: selected?.path,
-          ipswVersion: selected?.version,
-          signed: selected?.signed,
-          downgrade: downgrade,
-        ),
-        const SizedBox(height: 14),
-        _Checklist(device: d, erase: erase),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         Align(
           alignment: Alignment.centerRight,
           child: NeonButton(
@@ -318,6 +312,10 @@ class _SetupState extends ConsumerState<_Setup> {
   }
 
   Future<void> _start(_Candidate c, bool erase) async {
+    if (!erase) {
+      final proceed = await confirmUpdateStorage(context, ref, d);
+      if (!proceed || !mounted) return;
+    }
     final ok = await confirmDialog(
       context,
       title: erase
@@ -611,6 +609,10 @@ class _Checklist extends ConsumerWidget {
         ? ref.watch(deviceBatteryProvider(device.id)).value
         : null;
     final level = battery?.level;
+    final storage = device.mode.isBooted && device.pairState == PairState.paired
+        ? ref.watch(deviceStorageProvider(device.id)).value
+        : null;
+    final free = storage?.availableData;
     Widget item(bool? ok, String text) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
@@ -646,6 +648,18 @@ class _Checklist extends ConsumerWidget {
                 level,
                 level < 30 ? tr(': charge to 30% or more first') : '',
               ]),
+            ),
+          if (!erase)
+            item(
+              free == null ? null : free >= 18 * 1000 * 1000 * 1000,
+              free == null
+                  ? tr(
+                      'Free space on the iPhone is checked before the update. At least 18 GB should be free.',
+                    )
+                  : trf(
+                      'iPhone free space: {0}. An update needs at least 18 GB.',
+                      [formatBytes(free, decimals: 1)],
+                    ),
             ),
           if (erase)
             item(

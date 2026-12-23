@@ -204,7 +204,8 @@ enum DeviceTab {
   console('Logs'),
   backup('Backup'),
   tools('Tools'),
-  restore('Firmware');
+  restore('Firmware'),
+  storage('Storage');
 
   const DeviceTab(this._label);
 
@@ -214,7 +215,7 @@ enum DeviceTab {
   String get label => tr(_label);
 
   /// Tabs that work without a booted, paired OS.
-  bool get lowLevel => this == overview || this == restore;
+  bool get lowLevel => this == overview || this == restore || this == storage;
 }
 
 final deviceTabProvider =

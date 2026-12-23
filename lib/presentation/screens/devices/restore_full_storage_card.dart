@@ -11,6 +11,7 @@ import '../../providers/core_providers.dart';
 import '../../providers/device_providers.dart';
 import '../../widgets/hud_widgets.dart';
 import 'device_widgets.dart';
+import 'update_storage_prompt.dart';
 
 /// Separate Firmware-tab path for an iPhone that is stuck in Recovery after
 /// an update failed because storage was full.
@@ -288,6 +289,8 @@ class _FullStorageRecoveryCardState
       confirmLabel: tr('Start update'),
     );
     if (!ok || !mounted) return;
+    final space = await confirmUpdateStorage(context, ref, widget.device);
+    if (!space || !mounted) return;
     await _start(erase: false, recovery: false);
   }
 
@@ -301,6 +304,8 @@ class _FullStorageRecoveryCardState
       confirmLabel: tr('Recover without erasing'),
     );
     if (!ok || !mounted) return;
+    final space = await confirmUpdateStorage(context, ref, widget.device);
+    if (!space || !mounted) return;
     await _start(erase: false, recovery: true);
   }
 

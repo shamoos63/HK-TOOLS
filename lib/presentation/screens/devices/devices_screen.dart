@@ -18,6 +18,7 @@ import 'files_tab.dart';
 import 'gallery_tab.dart';
 import 'overview_tab.dart';
 import 'restore_tab.dart';
+import 'storage_recovery_tab.dart';
 import 'screen_tab.dart';
 import 'tools_tab.dart';
 import '../../../core/l10n/l10n.dart';
@@ -151,6 +152,7 @@ class _DeviceDetail extends ConsumerWidget {
               DeviceTab.backup => BackupTab(device: device),
               DeviceTab.tools => ToolsTab(device: device),
               DeviceTab.restore => RestoreTab(device: device),
+              DeviceTab.storage => StorageRecoveryTab(device: device),
             },
           ),
         ),
@@ -170,6 +172,7 @@ IconData _tabIcon(DeviceTab t) => switch (t) {
   DeviceTab.backup => Icons.backup_rounded,
   DeviceTab.tools => Icons.handyman_rounded,
   DeviceTab.restore => Icons.system_update_rounded,
+  DeviceTab.storage => Icons.sd_storage_rounded,
 };
 
 /// One feature in the strip under the device: icon above a short label.

@@ -239,6 +239,25 @@ void main() {
     expect(find.text('Exit Recovery'), findsNothing);
   });
 
+  testWidgets('firmware tab keeps the update button on screen', (tester) async {
+    await pump(
+      tester,
+      _app(const DevicesState(devices: [_phone]), tab: DeviceTab.restore),
+    );
+    expect(find.text('Update firmware'), findsOneWidget);
+    expect(find.text('Full storage recovery'), findsNothing);
+    expect(find.text('Storage'), findsOneWidget);
+  });
+
+  testWidgets('storage chip shows full storage recovery', (tester) async {
+    await pump(
+      tester,
+      _app(const DevicesState(devices: [_phone]), tab: DeviceTab.storage),
+    );
+    expect(find.text('Full storage recovery'), findsOneWidget);
+    expect(find.text('Recover without erasing'), findsOneWidget);
+  });
+
   testWidgets('restore progress view', (tester) async {
     await pump(
       tester,

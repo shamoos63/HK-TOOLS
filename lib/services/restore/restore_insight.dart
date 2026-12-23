@@ -148,7 +148,12 @@ abstract final class RestoreInsight {
       );
     }
     // Only the errors and the last lines: earlier, harmless lines mention
-    // words like "baseband" on every restore.
+    // words like "baseband" on every restore. Storage failures are matched
+    // on the whole log, because those lines are not always marked as errors.
+    final whole = [for (final e in log) e.line].join('\n').toLowerCase();
+    if (_storageNeedles.any(whole.contains)) {
+      return _storageFailure(lastError);
+    }
     final tail = log.length > 15 ? log.sublist(log.length - 15) : log;
     final text = [
       ...errors,
@@ -164,9 +169,12 @@ abstract final class RestoreInsight {
           tips: rule.tips,
           detail: lastError,
           needsErase: rule.needsErase,
-          suggestFullStorageRecovery: rule.suggestFullStorageRecovery,
         );
       }
+    }
+    final exit = _exitCode(log);
+    if (exit != null && exit != 0) {
+      return _exitFailure(exit, lastError);
     }
     return RestoreFailure(
       title: 'The restore did not finish',
@@ -180,6 +188,64 @@ abstract final class RestoreInsight {
         'Download the firmware again if the problem repeats.',
       ],
       detail: lastError,
+    );
+  }
+
+  static const _storageNeedles = [
+    'failed preallocation due to space',
+    'failed to install splat',
+  ];
+
+  static RestoreFailure _storageFailure(String? detail) => RestoreFailure(
+    title: 'The iPhone ran out of space during the update',
+    message:
+        'The update stopped because the iPhone did not have enough free '
+        'storage. idevicerestore reports this failed restore as exit code 1. '
+        'The phone is in Recovery mode. A normal retry fails the same way. '
+        'Open the Storage chip: Full storage recovery finishes the update '
+        'without erasing.',
+    tips: const [
+      'Leave the iPhone in Recovery mode and keep it connected.',
+      'Open the Storage chip and use the same or a newer signed IPSW.',
+      'Do not choose Erase and restore unless you accept losing the data on the phone.',
+    ],
+    detail: detail,
+    suggestFullStorageRecovery: true,
+  );
+
+  static int? _exitCode(List<RestoreLogEvent> log) {
+    final pattern = RegExp(r'idevicerestore exited with code (-?\d+)');
+    for (final event in log.reversed) {
+      final match = pattern.firstMatch(event.line);
+      if (match != null) return int.tryParse(match.group(1)!);
+    }
+    return null;
+  }
+
+  /// idevicerestore's command-line tool returns 0 on success and 1 on every
+  /// failed restore. Other codes mean the process itself was stopped.
+  static RestoreFailure _exitFailure(int code, String? detail) {
+    if (code == 1) return _storageFailure(detail);
+    final message = switch (code) {
+      2 =>
+        'idevicerestore rejected the restore command. The firmware path or '
+            'the device options were not accepted.',
+      15 ||
+      143 ||
+      -15 => 'idevicerestore was stopped before the restore finished.',
+      9 ||
+      137 ||
+      -9 => 'idevicerestore was killed before the restore finished.',
+      _ => 'idevicerestore stopped with an exit code outside its normal success and failure results.',
+    };
+    return RestoreFailure(
+      title: 'The restore tool stopped',
+      message: message,
+      tips: const [
+        'Connect the cable straight to the computer (no hub) and try again.',
+        'Put the device in Recovery mode and restore again.',
+      ],
+      detail: detail ?? 'idevicerestore exited with code $code',
     );
   }
 
@@ -241,18 +307,35 @@ abstract final class RestoreInsight {
       ],
     ),
     _Rule(
-      ['failed preallocation due to space', 'failed to install splat'],
-      'The iPhone ran out of space during the update',
-      'The update deleted the old system, then could not reserve room for '
-          'the new one because the iPhone was nearly full. The phone is in '
-          'Recovery mode. A normal retry fails the same way. Use Full storage '
-          'recovery on the Firmware tab: it finishes the update without erasing.',
       [
-        'Leave the iPhone in Recovery mode and keep it connected.',
-        'Open Firmware › Full storage recovery and use the same or a newer signed IPSW.',
-        'Do not choose Erase and restore unless you accept losing the data on the phone.',
+        'unable to place device into recovery mode',
+        'failed to enter recovery',
+        'could not enter recovery',
       ],
-      suggestFullStorageRecovery: true,
+      'The iPhone could not enter Recovery mode',
+      'idevicerestore uses its own result -5 when the phone stays in normal '
+          'mode and never switches to Recovery. The command-line tool then '
+          'exits with code 1. The update did not start.',
+      [
+        'Unlock the iPhone, tap Trust if asked, and start the update again.',
+        'If it stays on the Home Screen, put it in Recovery mode and restore again.',
+      ],
+    ),
+    _Rule(
+      [
+        'unable to enter dfu',
+        'unable to exit restore mode',
+        'failed to put device into dfu',
+        'device mode transition',
+      ],
+      'The iPhone did not switch restore modes',
+      'idevicerestore uses its own result -2 when the phone fails to move '
+          'between Recovery, DFU, and restore mode. The command-line tool '
+          'then exits with code 1.',
+      [
+        'Use a direct USB cable and keep the iPhone connected.',
+        'Put the iPhone in Recovery or DFU mode and restore again.',
+      ],
     ),
     _Rule(
       [
@@ -370,7 +453,6 @@ class _Rule {
     this.message,
     this.tips, {
     this.needsErase = false,
-    this.suggestFullStorageRecovery = false,
   });
 
   final List<String> needles;
@@ -378,7 +460,6 @@ class _Rule {
   final String message;
   final List<String> tips;
   final bool needsErase;
-  final bool suggestFullStorageRecovery;
 }
 
 /// Why a restore failed, in plain words.
@@ -399,7 +480,7 @@ class RestoreFailure {
   final bool needsErase;
 
   /// The phone is stuck after a full-storage update. Point the user at
-  /// Firmware › Full storage recovery.
+  /// the Storage chip.
   final bool suggestFullStorageRecovery;
 
   /// Things to try, most likely fix first.

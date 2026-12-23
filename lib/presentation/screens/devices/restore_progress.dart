@@ -293,7 +293,7 @@ class _ProgressCard extends ConsumerWidget {
                       onPressed: () {
                         ref
                             .read(deviceTabProvider.notifier)
-                            .set(DeviceTab.restore);
+                            .set(DeviceTab.storage);
                         ref.read(fullStorageFocusProvider.notifier).set(true);
                         ctl.reset();
                       },
@@ -437,7 +437,7 @@ class _FailureCard extends ConsumerWidget {
           const SizedBox(height: 16),
           Text(
             tr(
-              'Open the Firmware tab, then Full storage recovery. That section finishes this update without erasing the iPhone.',
+              'Open the Storage chip. Full storage recovery finishes this update without erasing the iPhone.',
             ),
             style: TextStyle(
               fontSize: 13,
@@ -453,7 +453,7 @@ class _FailureCard extends ConsumerWidget {
               icon: Icons.sd_storage_rounded,
               compact: true,
               onPressed: () {
-                ref.read(deviceTabProvider.notifier).set(DeviceTab.restore);
+                ref.read(deviceTabProvider.notifier).set(DeviceTab.storage);
                 ref.read(fullStorageFocusProvider.notifier).set(true);
                 ref.read(restoreProvider.notifier).reset();
               },

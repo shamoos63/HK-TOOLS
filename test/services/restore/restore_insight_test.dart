@@ -88,6 +88,35 @@ void main() {
     expect(f.needsErase, isFalse);
   });
 
+  test('exit code 1 is explained as a storage failure', () {
+    final f = RestoreInsight.explain([
+      _e('ERROR: something odd'),
+      _e('idevicerestore exited with code 1'),
+    ]);
+    expect(f.title, 'The iPhone ran out of space during the update');
+    expect(f.suggestFullStorageRecovery, isTrue);
+  });
+
+  test('a known log error wins over exit code 1', () {
+    final f = RestoreInsight.explain([
+      _e('ERROR: Unable to get SHSH blobs'),
+      _e('idevicerestore exited with code 1'),
+    ]);
+    expect(f.title, 'Apple is not approving this firmware');
+  });
+
+  test('other idevicerestore exit codes are explained', () {
+    expect(
+      RestoreInsight.explain([_e('idevicerestore exited with code 2')]).title,
+      'The restore tool stopped',
+    );
+    expect(
+      RestoreInsight.explain([_e('Unable to place device into recovery mode')])
+          .title,
+      'The iPhone could not enter Recovery mode',
+    );
+  });
+
   test('Yonkers ticket failure points at the restore tools', () {
     final f = RestoreInsight.explain([
       _e('Unable to fetch Yonkers ticket'),

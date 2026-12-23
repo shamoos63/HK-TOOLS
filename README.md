@@ -9,7 +9,7 @@ A desktop app (macOS and Windows 10/11, built with Flutter) for working with iPh
 and iPads: device info and control, firmware (IPSW) downloads and flashing, apps,
 backups, and WhatsApp transfer between Android and iPhone.
 
-Version **3.1.1**.
+Version **3.1.2**.
 
 ---
 
@@ -90,11 +90,13 @@ detected too and can be flashed directly.
   download the latest signed one.
 - **Update** keeps data; **Erase and restore** is required for downgrades and DFU and
   asks you to type `ERASE`.
-- **Full storage recovery** is a separate section on the Firmware tab. Use it when an
-  update failed with `Failed preallocation due to space` and the iPhone is stuck in
-  Recovery. It finishes a signed update without erasing, by declaring a larger system
-  size so the phone runs its low-space cleanup. The section explains when it applies
-  and the steps. Do not use Erase for this failure if you need the data on the phone.
+- Before an update, HK Tools checks free space on the iPhone. Under 18 GB, it warns
+  that storage is not enough and lets you continue at your own responsibility.
+- **Storage** is its own chip. Use it when an update failed with
+  `Failed preallocation due to space`, or idevicerestore exited with code 1, and the
+  iPhone is stuck in Recovery. Full storage recovery finishes a signed update without
+  erasing, by declaring a larger system size so the phone runs its low-space cleanup.
+  Do not use Erase for this failure if you need the data on the phone.
 - One progress bar for the whole restore, the current step in plain words, and a step
   checklist. The raw `idevicerestore` output is under **Show technical details**.
 - **Clear errors:** common failures are explained with what to try (Apple not signing
