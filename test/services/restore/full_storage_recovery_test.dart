@@ -46,6 +46,7 @@ CHECKPOINT FAILURE:(FAILURE:100) install_splat [0]D(failed to install splat)
       build: '24A446',
       productTypes: ['iPhone16,1'],
       zip64: true,
+      paddingBytes: 9 * 1024 * 1024,
     );
     final manifest = <String, Object?>{
       'BuildIdentities': [

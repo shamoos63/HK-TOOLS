@@ -1,6 +1,10 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+/// Windows refuses a single read of 2 GiB or more, and Dart then reports
+/// errno 0. IPSW payloads are larger than that, so every read stays smaller.
+const _readChunk = 8 * 1024 * 1024;
+
 /// Replaces one file inside a ZIP / ZIP64 archive, leaving every other entry
 /// byte-for-byte. The new entry is stored uncompressed.
 Future<void> replaceZipEntry(
@@ -117,7 +121,7 @@ Future<List<_CdEntry>> _readCentralDirectory(
   final tailLen = size < 65557 ? size : 65557;
   final tailStart = size - tailLen;
   await input.setPosition(tailStart);
-  final tail = ByteData.sublistView(await input.read(tailLen));
+  final tail = ByteData.sublistView(await _readExact(input, tailLen));
   var eocd = -1;
   for (var i = tailLen - 22; i >= 0; i--) {
     if (tail.getUint32(i, Endian.little) == 0x06054b50) {
@@ -137,7 +141,7 @@ Future<List<_CdEntry>> _readCentralDirectory(
     }
     final z64Offset = _u64(tail, loc + 8);
     await input.setPosition(z64Offset);
-    final z64 = ByteData.sublistView(await input.read(56));
+    final z64 = ByteData.sublistView(await _readExact(input, 56));
     if (z64.getUint32(0, Endian.little) != 0x06064b50) {
       throw const FormatException('ZIP64 end record missing');
     }
@@ -147,7 +151,7 @@ Future<List<_CdEntry>> _readCentralDirectory(
   }
 
   await input.setPosition(cdOffset);
-  final cd = ByteData.sublistView(await input.read(cdSize));
+  final cd = ByteData.sublistView(await _readExact(input, cdSize));
   final entries = <_CdEntry>[];
   var p = 0;
   for (var i = 0; i < count && p + 46 <= cd.lengthInBytes; i++) {
@@ -219,15 +223,36 @@ Future<void> _copyRawEntry(
   _CdEntry entry,
 ) async {
   await input.setPosition(entry.localOffset);
-  final header = ByteData.sublistView(await input.read(30));
+  final header = ByteData.sublistView(await _readExact(input, 30));
   if (header.getUint32(0, Endian.little) != 0x04034b50) {
     throw FormatException('Bad local header for ${entry.name}');
   }
   final nameLen = header.getUint16(26, Endian.little);
   final extraLen = header.getUint16(28, Endian.little);
-  final total = 30 + nameLen + extraLen + entry.compressed;
+  var left = 30 + nameLen + extraLen + entry.compressed;
   await input.setPosition(entry.localOffset);
-  await output.writeFrom(await input.read(total));
+  while (left > 0) {
+    final n = left < _readChunk ? left : _readChunk;
+    final bytes = await _readExact(input, n);
+    await output.writeFrom(bytes);
+    left -= bytes.length;
+  }
+}
+
+Future<Uint8List> _readExact(RandomAccessFile file, int length) async {
+  if (length <= 0) return Uint8List(0);
+  final out = BytesBuilder(copy: false);
+  var left = length;
+  while (left > 0) {
+    final n = left < _readChunk ? left : _readChunk;
+    final chunk = await file.read(n);
+    if (chunk.isEmpty) {
+      throw FileSystemException('Could not read the firmware file', file.path);
+    }
+    out.add(chunk);
+    left -= chunk.length;
+  }
+  return out.takeBytes();
 }
 
 Uint8List _localHeader(Uint8List name, int size, int crc) {

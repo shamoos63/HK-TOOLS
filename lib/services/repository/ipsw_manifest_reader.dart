@@ -19,7 +19,17 @@ class FileByteSource implements ByteSource {
   @override
   Future<Uint8List> read(int offset, int length) async {
     await _raf.setPosition(offset);
-    return _raf.read(length);
+    // A single Windows read cannot be 2 GiB or larger.
+    const chunkSize = 8 * 1024 * 1024;
+    final out = BytesBuilder(copy: false);
+    var left = length;
+    while (left > 0) {
+      final chunk = await _raf.read(left < chunkSize ? left : chunkSize);
+      if (chunk.isEmpty) break;
+      out.add(chunk);
+      left -= chunk.length;
+    }
+    return out.takeBytes();
   }
 }
 

@@ -1,11 +1,22 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hk_ipsw_manager/core/branding.dart';
 import 'package:hk_ipsw_manager/services/update/app_update_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('the version shown in the app is the version the release publishes', () {
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    final published = RegExp(
+      r'^version:\s*([0-9]+\.[0-9]+\.[0-9]+)',
+      multiLine: true,
+    ).firstMatch(pubspec)?.group(1);
+    expect(published, Branding.version);
+  });
+
   test('a higher version is newer, and a rebuilt same version is too', () {
     const release = AppRelease(
       version: '3.1.0',
