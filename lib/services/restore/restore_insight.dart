@@ -232,19 +232,24 @@ abstract final class RestoreInsight {
         .firstMatch(whole)
         ?.group(1);
     final freedNothing = free != null && free == after;
+    final skippedApps = whole.contains('skipping app deletion');
+    final blockedDelete = whole.contains('operation not permitted');
     final numbers = [
       if (free != null) 'Free space: $free MB.',
       if (after != null) 'Free space after cleanup: $after MB.',
       if (needed != null) 'Required additional space: $needed MB.',
     ].join(' ');
+    final message = blockedDelete && skippedApps
+        ? 'The update stopped at the storage check, before the system image was installed. The phone tried to clear photo caches, and some of those folders could not be deleted. It then skipped app deletion. It is in Recovery mode. Running the same recovery again stops at the same check.'
+        : freedNothing
+        ? 'The update stopped at the storage check, before the system image was installed. The phone ran its cleanup and freed no space. It is in Recovery mode. Running the same recovery again stops at the same check.'
+        : 'The update stopped at the storage check, before the system image was installed. The cleanup did not free enough space. It is in Recovery mode. Running the same recovery again stops at the same check.';
     return RestoreFailure(
       title: 'The iPhone stopped at the storage check',
-      message: freedNothing
-          ? 'The update stopped at the storage check, before the system image was installed. The phone ran its cleanup and freed no space. It is in Recovery mode. The next recovery declares a smaller size, just far enough to start that cleanup.'
-          : 'The update stopped at the storage check, before the system image was installed. The cleanup did not free enough space. It is in Recovery mode. The next recovery declares a smaller size, just far enough to start that cleanup.',
+      message: message,
       tips: const [
         'Leave the iPhone in Recovery mode and keep it connected.',
-        'Open Fix Storage Issue and recover again. The next attempt declares a smaller size, just far enough to start the cleanup.',
+        'Folders reported as missing were already gone. A folder the phone was not allowed to delete is the cleanup failure.',
         'Do not choose Erase and restore unless you accept losing the data on the phone.',
       ],
       detail: numbers.isEmpty ? 'ENOSPC for upgrade install' : numbers,

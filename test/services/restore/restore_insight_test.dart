@@ -102,6 +102,25 @@ void main() {
     expect(f.message, contains('freed no space'));
     expect(f.detail, contains('Free space: 6600 MB'));
     expect(f.detail, contains('Required additional space: 618 MB'));
+  });
+
+  test('a space check that skipped app deletion is explained', () {
+    final f = RestoreInsight.explain([
+      _e(
+        'libpartition: Could not reset metadata on /mnt10/Media/PhotoData/Caches/: Operation not permitted',
+      ),
+      _e(
+        'Sufficient space freed after initial cleanup. Skipping app deletion. SpaceNeededForRestore: 157799219 ContainerFreeSpace: 6921007104',
+      ),
+      _e(
+        'Upgrade Install failed(ENOSPC) TotalSpace: 122070 MB InitialFreeSpace: 6600 MB FreeSpaceAfterCleanup: 6600 InitialDataVolumeUsage: 1112 MB DataVolumeUsageAfterCleanup: 1112 MB RequiredAdditionalSpace: 150 MB',
+      ),
+      _e('idevicerestore exited with code 1'),
+    ]);
+    expect(f.title, 'The iPhone stopped at the storage check');
+    expect(f.message, contains('could not be deleted'));
+    expect(f.message, contains('skipped app deletion'));
+    expect(f.detail, contains('Required additional space: 150 MB'));
     expect(f.suggestFullStorageRecovery, isTrue);
     expect(f.needsErase, isFalse);
   });
