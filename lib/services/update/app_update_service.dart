@@ -91,11 +91,13 @@ class AppUpdateService {
     final order = compareVersions(release.version, currentVersion);
     if (order > 0) return true;
     if (order < 0) return false;
-    // Same version, rebuilt by a later push. A local build has no commit and
-    // is left alone.
-    return currentCommit.isNotEmpty &&
-        release.commit.isNotEmpty &&
-        release.commit != currentCommit;
+    // Same marketing version. A later push rebuilds that version, so the
+    // published commit is what decides. A copy with no commit stamp is not
+    // the published build: local runs and older installs that missed the
+    // stamp would otherwise be told they are current.
+    if (release.commit.isEmpty) return false;
+    if (currentCommit.isEmpty) return true;
+    return release.commit != currentCommit;
   }
 
   /// Negative when [a] is older than [b].

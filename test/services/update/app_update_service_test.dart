@@ -44,7 +44,7 @@ void main() {
         currentVersion: '3.1.0',
         currentCommit: '',
       ),
-      isFalse,
+      isTrue,
     );
     expect(
       AppUpdateService.isNewer(

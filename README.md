@@ -210,7 +210,9 @@ version replaces those files.
 On Windows, HK Tools checks that release at startup. When the published version is
 newer, or the same version was rebuilt from a newer commit, a banner offers to
 download the zip, check its SHA-256, replace the files beside `hk_tools.exe`, and
-restart. Settings and downloads live in AppData, so they stay in place.
+restart. A copy that was not built by that workflow has no commit stamp, so the
+same published version is offered as an update. Settings and downloads live in
+AppData, so they stay in place.
 
 Copies older than 3.1.0 do not include this check. Install 3.1.0 once from the
 release zip; later updates are offered inside the app.
