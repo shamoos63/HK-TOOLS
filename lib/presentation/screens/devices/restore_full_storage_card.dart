@@ -84,7 +84,7 @@ class _FullStorageRecoveryCardState
         final numbers = log == null
             ? null
             : FullStorageRecovery.readSpaceNumbers(log);
-        final logFits = numbers != null && numbers.declaredMib == real;
+        final logFits = numbers != null;
         declared = FullStorageRecovery.suggestSizeMib(
           realSizeMib: real,
           log: log,

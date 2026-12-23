@@ -822,8 +822,13 @@ class RestoreController extends Notifier<RestoreState> {
       realSizeMib: real,
       log: log,
     );
-    final failedAgain = FullStorageRecovery.isFullStorageFailure(log);
-    final next = failedAgain && previous + 200 > suggested
+    // A space-check failure means the last size was too large. Raising it
+    // again asks for even more free space. A repeated install failure can
+    // need a larger declaration than the log formula alone.
+    final splatAgain =
+        log.toLowerCase().contains('failed preallocation due to space') ||
+        log.toLowerCase().contains('failed to install splat');
+    final next = splatAgain && previous + 200 > suggested
         ? previous + 200
         : suggested;
     return next > real ? next : real + FullStorageRecovery.testedOverdeclareMib;

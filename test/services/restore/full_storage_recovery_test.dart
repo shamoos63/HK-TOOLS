@@ -40,6 +40,22 @@ CHECKPOINT FAILURE:(FAILURE:100) install_splat [0]D(failed to install splat)
   });
 
   test('a declared size stays larger than this firmware', () {
+    const previousRecovery = '''
+Declaring Cryptex1,SystemOSSize as 6938 MiB
+Size of Cryptex1,SystemOS is 6938 MB
+SpaceNeededForRestore: 7218 MB ContainerFreeSpace: 6600 MB
+Upgrade Install failed(ENOSPC) TotalSpace: 122070 MB InitialFreeSpace: 6600 MB FreeSpaceAfterCleanup: 6600 InitialDataVolumeUsage: 1112 MB DataVolumeUsageAfterCleanup: 1112 MB RequiredAdditionalSpace: 618 MB
+''';
+    // 6938 + (6600 - 7218) + 150 = 6470
+    expect(
+      FullStorageRecovery.suggestSizeMib(
+        realSizeMib: 6190,
+        log: previousRecovery,
+      ),
+      6470,
+    );
+    expect(FullStorageRecovery.isFullStorageFailure(previousRecovery), isTrue);
+    expect(FullStorageRecovery.cleanupFreedNothing(previousRecovery), isTrue);
     const otherFirmware = '''
 Size of Cryptex1,SystemOS is 4365 MB
 SpaceNeededForRestore: 8000 MB ContainerFreeSpace: 6200 MB

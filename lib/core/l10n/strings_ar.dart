@@ -1527,6 +1527,10 @@ const arabicStrings = <String, String>{
   'Put the iPhone in Recovery or DFU mode and restore again.':
       'ضع iPhone في وضع الاسترداد أو DFU واستعد مرة أخرى.',
   'The restore tool stopped': 'توقفت أداة الاستعادة',
+  'The iPhone stopped at the storage check': 'توقف iPhone عند فحص التخزين',
+  'The update stopped at the storage check, before the system image was installed. The phone ran its cleanup and freed no space. It is in Recovery mode. The next recovery declares a smaller size, just far enough to start that cleanup.': 'توقف التحديث عند فحص التخزين، قبل تثبيت صورة النظام. شغّل الهاتف تنظيفه ولم يُفرغ أي مساحة. الهاتف في وضع الاسترداد. الاسترداد التالي يعلن حجماً أصغر، يكفي فقط لبدء ذلك التنظيف.',
+  'The update stopped at the storage check, before the system image was installed. The cleanup did not free enough space. It is in Recovery mode. The next recovery declares a smaller size, just far enough to start that cleanup.': 'توقف التحديث عند فحص التخزين، قبل تثبيت صورة النظام. لم يُفرغ التنظيف مساحة كافية. الهاتف في وضع الاسترداد. الاسترداد التالي يعلن حجماً أصغر، يكفي فقط لبدء ذلك التنظيف.',
+  'Open Fix Storage Issue and recover again. The next attempt declares a smaller size, just far enough to start the cleanup.': 'افتح إصلاح مشكلة التخزين واسترد مرة أخرى. المحاولة التالية تعلن حجماً أصغر، يكفي فقط لبدء التنظيف.',
   'The iPhone ran out of space during the update':
       'نفدت مساحة iPhone أثناء التحديث',
   'Leave the iPhone in Recovery mode and keep it connected.':

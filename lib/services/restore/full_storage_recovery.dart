@@ -26,16 +26,55 @@ class FullStorageRecovery {
   /// How far past free space the declared size should land.
   static const targetExcessMb = 150;
 
-  static final _sizeLine = RegExp(r'Size of Cryptex1,SystemOS is (\d+) MB');
+  static final _sizeLine = RegExp(
+    r'(?:Size of Cryptex1,SystemOS is|Declaring Cryptex1,SystemOSSize as) (\d+) M',
+  );
   static final _spaceLine = RegExp(
     r'SpaceNeededForRestore: (\d+) MB\s*ContainerFreeSpace: (\d+) MB',
   );
 
-  /// True when [log] shows the full-storage install failure.
+  /// True when [log] shows the full-storage install failure, or the space
+  /// check that the recovery uses to start the phone's cleanup.
   static bool isFullStorageFailure(String log) {
     final text = log.toLowerCase();
     return text.contains('failed preallocation due to space') ||
-        (text.contains('install_splat') && text.contains('preallocation'));
+        (text.contains('install_splat') && text.contains('preallocation')) ||
+        text.contains('enospc for upgrade install') ||
+        text.contains('upgrade install failed(enospc)');
+  }
+
+  /// True when the phone's space check failed and its cleanup freed nothing.
+  static bool cleanupFreedNothing(String log) {
+    final check = readCleanup(log);
+    return check != null &&
+        check.freeAfterMb == check.freeBeforeMb &&
+        check.dataAfterMb == check.dataBeforeMb;
+  }
+
+  /// Space-check result from an upgrade install, when the log has one.
+  static ({
+    int freeBeforeMb,
+    int freeAfterMb,
+    int dataBeforeMb,
+    int dataAfterMb,
+    int requiredMb,
+  })?
+  readCleanup(String log) {
+    final match = RegExp(
+      r'InitialFreeSpace:\s*(\d+)\s*MB\s*'
+      r'FreeSpaceAfterCleanup:\s*(\d+)\s*'
+      r'InitialDataVolumeUsage:\s*(\d+)\s*MB\s*'
+      r'DataVolumeUsageAfterCleanup:\s*(\d+)\s*MB\s*'
+      r'RequiredAdditionalSpace:\s*(\d+)\s*MB',
+    ).firstMatch(log);
+    if (match == null) return null;
+    return (
+      freeBeforeMb: int.parse(match.group(1)!),
+      freeAfterMb: int.parse(match.group(2)!),
+      dataBeforeMb: int.parse(match.group(3)!),
+      dataAfterMb: int.parse(match.group(4)!),
+      requiredMb: int.parse(match.group(5)!),
+    );
   }
 
   /// Real Update cryptex size in MiB for [deviceClass], or the only Update
@@ -84,23 +123,23 @@ class FullStorageRecovery {
 
   /// Size to declare, in MiB.
   ///
-  /// With a log from the failed attempt of this same firmware: declared size
-  /// + leftover headroom + [targetExcessMb]. A log from another firmware, or
-  /// a result that is not larger than [realSizeMib], uses real size +
-  /// [testedOverdeclareMib]. The phone only runs its low-space cleanup when
-  /// the declared size is larger than the real system image.
+  /// The space check moves one-for-one with the size declared on the last
+  /// attempt, even when that attempt declared the wrong size. The next size
+  /// is the one that puts the check [targetExcessMb] past free space. The
+  /// result stays above [realSizeMib], because the phone installs the real
+  /// system image. With no space numbers, the size is real size +
+  /// [testedOverdeclareMib].
   static int suggestSizeMib({
     required int realSizeMib,
     String? log,
     int extraMib = 0,
   }) {
     final numbers = log == null ? null : readSpaceNumbers(log);
-    final sameFirmware = numbers != null && numbers.declaredMib == realSizeMib;
-    final fromLog = sameFirmware
-        ? numbers.declaredMib +
+    final fromLog = numbers == null
+        ? null
+        : numbers.declaredMib +
               (numbers.freeMb - numbers.neededMb) +
-              targetExcessMb
-        : null;
+              targetExcessMb;
     final floor = realSizeMib + testedOverdeclareMib;
     final value = fromLog != null && fromLog > realSizeMib ? fromLog : floor;
     return value + extraMib;

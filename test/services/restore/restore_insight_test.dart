@@ -88,6 +88,24 @@ void main() {
     expect(f.needsErase, isFalse);
   });
 
+  test('a failed space check is explained with the free-space numbers', () {
+    final f = RestoreInsight.explain([
+      _e(
+        'Upgrade Install failed(ENOSPC) TotalSpace: 122070 MB InitialFreeSpace: 6600 MB FreeSpaceAfterCleanup: 6600 InitialDataVolumeUsage: 1112 MB DataVolumeUsageAfterCleanup: 1112 MB RequiredAdditionalSpace: 618 MB',
+      ),
+      _e(
+        'CHECKPOINT FAILURE:(FAILURE:1110) RESTORED:[0x06A3] space_checks D(ENOSPC for upgrade install)',
+      ),
+      _e('idevicerestore exited with code 1'),
+    ]);
+    expect(f.title, 'The iPhone stopped at the storage check');
+    expect(f.message, contains('freed no space'));
+    expect(f.detail, contains('Free space: 6600 MB'));
+    expect(f.detail, contains('Required additional space: 618 MB'));
+    expect(f.suggestFullStorageRecovery, isTrue);
+    expect(f.needsErase, isFalse);
+  });
+
   test('exit code 1 is explained as a storage failure', () {
     final f = RestoreInsight.explain([
       _e('ERROR: something odd'),

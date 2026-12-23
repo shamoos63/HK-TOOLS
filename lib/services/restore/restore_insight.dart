@@ -172,6 +172,8 @@ abstract final class RestoreInsight {
         );
       }
     }
+    final spaceCheck = _spaceCheckFailure(whole);
+    if (spaceCheck != null) return spaceCheck;
     final exit = _exitCode(log);
     if (exit != null && exit != 0) {
       return _exitFailure(exit, lastError);
@@ -212,6 +214,43 @@ abstract final class RestoreInsight {
     detail: detail,
     suggestFullStorageRecovery: true,
   );
+
+  /// The upgrade stopped at the phone's space check. Cleanup either freed
+  /// nothing, or it still left the phone short of the declared size.
+  static RestoreFailure? _spaceCheckFailure(String whole) {
+    if (!whole.contains('enospc for upgrade install') &&
+        !whole.contains('upgrade install failed(enospc)')) {
+      return null;
+    }
+    final free = RegExp(r'initialfreespace:\s*(\d+)\s*mb')
+        .firstMatch(whole)
+        ?.group(1);
+    final after = RegExp(r'freespaceaftercleanup:\s*(\d+)')
+        .firstMatch(whole)
+        ?.group(1);
+    final needed = RegExp(r'requiredadditionalspace:\s*(\d+)\s*mb')
+        .firstMatch(whole)
+        ?.group(1);
+    final freedNothing = free != null && free == after;
+    final numbers = [
+      if (free != null) 'Free space: $free MB.',
+      if (after != null) 'Free space after cleanup: $after MB.',
+      if (needed != null) 'Required additional space: $needed MB.',
+    ].join(' ');
+    return RestoreFailure(
+      title: 'The iPhone stopped at the storage check',
+      message: freedNothing
+          ? 'The update stopped at the storage check, before the system image was installed. The phone ran its cleanup and freed no space. It is in Recovery mode. The next recovery declares a smaller size, just far enough to start that cleanup.'
+          : 'The update stopped at the storage check, before the system image was installed. The cleanup did not free enough space. It is in Recovery mode. The next recovery declares a smaller size, just far enough to start that cleanup.',
+      tips: const [
+        'Leave the iPhone in Recovery mode and keep it connected.',
+        'Open Fix Storage Issue and recover again. The next attempt declares a smaller size, just far enough to start the cleanup.',
+        'Do not choose Erase and restore unless you accept losing the data on the phone.',
+      ],
+      detail: numbers.isEmpty ? 'ENOSPC for upgrade install' : numbers,
+      suggestFullStorageRecovery: true,
+    );
+  }
 
   static int? _exitCode(List<RestoreLogEvent> log) {
     final pattern = RegExp(r'idevicerestore exited with code (-?\d+)');
